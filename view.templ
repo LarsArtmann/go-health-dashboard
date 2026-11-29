@@ -32,6 +32,20 @@ func storageKey(data viewModel) string {
 	return ""
 }
 
+// brandTitle renders the page heading with the dashboard's brand mark. The
+// mark is the favicon route's own asset (FaviconURL), so tab identity and
+// header identity can never diverge; it is decorative (empty alt,
+// aria-hidden) because the title text carries the name. An empty favicon
+// route renders the plain title, byte-identical to pages without a mark.
+templ brandTitle(data viewModel) {
+	<span class="flex items-center gap-3">
+		if data.FaviconURL != "" {
+			<img src={ data.FaviconURL } alt="" aria-hidden="true" class="h-9 w-9 shrink-0"/>
+		}
+		{ data.Title }
+	</span>
+}
+
 // View renders the full HTML dashboard page: Base shell (no HTMX), Datastar
 // SDK in head, PageHeader with the live controls, StatCards, and a LiveRegion
 // that auto-connects to the SSE endpoint for real-time health updates.
@@ -49,9 +63,9 @@ templ View(data viewModel) {
 		@layout.Container(layout.DefaultContainerProps()) {
 			<div class="py-8">
 				@display.PageHeader(display.PageHeaderProps{
-					Title:    data.Title,
-					Subtitle: "Real-time health monitoring",
-					Action:   headerActions(data),
+					TitleComponent: brandTitle(data),
+					Subtitle:       "Real-time health monitoring",
+					Action:         headerActions(data),
 				})
 				if data.ShowStatCards {
 					@display.Grid(display.GridProps{Cols: display.GridCols3}) {

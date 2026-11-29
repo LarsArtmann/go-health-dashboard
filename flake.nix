@@ -170,6 +170,17 @@
 
               vendorHash = "sha256-7eXwlsmjpOdPBPFy1QmHsn162XHms9n2RV1m5K6IrYk=";
 
+              # Brand asset pass-through for deployments: SystemNix's
+              # PapDashboard tile pack copies
+              # <package>.brandAssets/go-health-dashboard.svg into
+              # PAP_ICONS_DIR so the services tab shows this project's own
+              # mark instead of a borrowed pack glyph (beszel.png until
+              # 2026-11-29). Rides the SAME flake rev as the deployed hub
+              # binary, so tile logo and binary identity cannot drift. Must
+              # stay byte-identical with the embedded package-root
+              # favicon.svg (TestBrandAssetsSync enforces it).
+              passthru.brandAssets = ./assets/logo;
+
               meta = {
                 description = "Federation hub serving a real-time health dashboard over N remote go-health instances";
                 homepage = "https://github.com/larsartmann/go-health-dashboard";

@@ -1,0 +1,16 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="go-health-dashboard">
+  <!-- Favicon variant of the brand mark: the pulse alone, enlarged and
+       bolded, because the status badges and thin strokes of
+       go-health-dashboard.svg blur below 24px. Byte-identical to the
+       embedded copy at the package root (TestBrandAssetsSync). -->
+  <defs>
+    <linearGradient id="ghd-bg" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#10B981"/>
+      <stop offset="1" stop-color="#047857"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#ghd-bg)"/>
+
+  <path d="M88 264H168L228 152L286 360L332 264H424" stroke="#FFFFFF" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

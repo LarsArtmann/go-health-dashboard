@@ -1,0 +1,19 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="go-health-dashboard">
+  <!-- Brand mark: a monitor pulse over the three status badges the dashboard
+       renders (pass / warn / fail). Canonical source; the package-root
+       favicon.svg carries the simplified 16px variant. -->
+  <defs>
+    <linearGradient id="ghd-bg" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#10B981"/>
+      <stop offset="1" stop-color="#047857"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#ghd-bg)"/>
+
+  <path d="M112 220H196L244 104L308 336L352 220H400" stroke="#FFFFFF" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <circle cx="176" cy="384" r="22" fill="#A7F3D0"/>
+  <circle cx="256" cy="384" r="22" fill="#FDE68A"/>
+  <circle cx="336" cy="384" r="22" fill="#FCA5A5"/>
+</svg>
