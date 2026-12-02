@@ -2,6 +2,7 @@ package dashboard_test
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -395,7 +396,9 @@ func TestConnectionPill_MarkupAndStates(t *testing.T) {
 	if !strings.Contains(body, `id="conn-state-live" class="inline-flex min-w-24`) {
 		t.Error("conn-state-live should render visible with the inline-flex display class")
 	}
-	if !strings.Contains(body, `el.classList.toggle('hidden', hide)`) {
+	// Match either quote style: templ-fmt normalizes string quotes, so the
+	// assertion must not depend on how the generator spelled the literal.
+	if !regexp.MustCompile(`el\.classList\.toggle\(["']hidden["'], hide\)`).MatchString(body) {
 		t.Error(
 			"setPillState should toggle the hidden/inline-flex class pair, not just the attribute",
 		)
