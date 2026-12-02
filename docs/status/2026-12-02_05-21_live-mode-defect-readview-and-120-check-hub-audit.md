@@ -1,5 +1,18 @@
 # Status: live-mode defect found, federation read consolidation half-landed, 120-check hub audited
 
+> **CORRECTION (2026-12-02, later the same day) — the "live-mode defect" was
+> not a defect.** The frozen-after-`Start` read path is the PINNED,
+> DOCUMENTED contract of live mode: `TestReadiness_CachedMode_ServesFromCache`
+> asserts exactly it, and go-health's `AGENTS.md` "Throttled live eval is
+> the only path that stores into `latest`" describes it. What was actually
+> wrong was the prose: `WithRefreshInterval`/`WithLiveThrottle` godoc, the
+> package doc, README and FEATURES all said "evaluates on every request".
+> Applying the §b2 "fix" broke the pinned test, so the fix was withdrawn;
+> the docs were corrected and `probe_live_mode_test.go` now pins the real
+> contract (snapshot served after Start; per-request evaluation only while
+> no snapshot exists; the throttle is what refreshes it). Everything else
+> below stands as written at 05:21.
+
 **Date:** 2026-12-02 05:21 CET · **Session scope:** `go-health` + `go-health-dashboard` +
 the deployed hub at `https://health.home.lan` · **Verdict:** one real library
 defect found and pinned by a failing test, one API consolidation landed in

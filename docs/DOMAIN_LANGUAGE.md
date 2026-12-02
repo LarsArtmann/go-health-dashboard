@@ -208,15 +208,21 @@ type parameters (`store.Store[string]`) pass through unchanged.
 
 ### Healthy-group collapse
 
-The healthy group renders as a native `<details>` section and auto-collapses
+Pass-status cards render as native `<details>` sections and auto-collapse
 at `WithHealthyGroupCollapse(n)` rows (default 8) so a wall of green never
-buries problems. Severity mode only — source-grouped pages have no single
-healthy group.
+buries problems. Severity mode has one healthy group, so its collapse state
+is page-level (`HealthyCollapsed`); source mode applies the threshold per
+card (`checkGroup.Collapsed`) because it has no single healthy group.
+Problem cards never collapse.
 
 ### Collapse persistence
 
-`WithPersistCollapse` stores the healthy group's open/closed state in
-localStorage and re-applies it after every SSE patch and reload. Storage keys
+`WithPersistCollapse` stores each collapsible card's open/closed state in
+localStorage and re-applies it after every SSE patch and reload. Severity
+mode uses one fixed key (`health-healthy-group-collapsed`); source mode
+keys each card by its (post-anonymization) title
+(`health-source-<title>-collapsed`, with every character outside letters,
+digits and hyphen percent-encoded so titles cannot collide). Storage keys
 off summary clicks (user intent); a scoped MutationObserver re-applies after
 patch merges.
 

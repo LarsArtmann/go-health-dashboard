@@ -17,6 +17,29 @@ forgetting.
 
 ### Added
 
+- **One probe read per render (`ViewReader`, 2026-12-02)** — probes that
+  implement the optional `ReadView() (health.Response,
+  map[string]health.Status)` capability (go-health's federation `Prober`
+  once it ships it) are read exactly once per render on both render paths
+  (initial HTML and SSE patches). Before, a federated hub paid two full
+  fetch passes per render (one HTTP GET per remote each) and could mix two
+  instants: rows from pass one, card verdicts from pass two. Probes
+  without the capability keep the two-read path, so nothing changes for
+  consumers on older go-health releases. Pinned by
+  `TestProbeView_OneReadPerRender` / `TestProbeView_LegacyProbeKeepsTwoReads`.
+- **Per-source-card collapse (2026-12-02)** — in `GroupBySource` mode every
+  pass-status card with at least `WithHealthyGroupCollapse` rows (default
+  8) now renders as a closed `<details>` section, each under its own
+  collapse-persistence key (`health-source-<title>-collapsed`). A
+  120-check hub no longer renders every green table expanded. Problem cards
+  never collapse; small pass cards stay open by default and can be folded
+  by hand; keys derive from the post-anonymization title, so public mode
+  stays generic. `WithHealthyGroupCollapse(0)` opts out.
+- **NixOS module runtime options (2026-12-02)** — `services.health-dashboard`
+  gained `metrics` (off by default), `pushInterval` (`2s`), `sseDrain`
+  (off), `timeout` (`5s`), `clientTlsCa` and `httpProxy`, mapping onto the
+  hub's `HEALTH_HUB_*` variables. Until now the deployed hub could not
+  expose `/health/metrics` through the module at all.
 - **Brand mark** — go-health-dashboard has its own logo
   (`assets/logo/go-health-dashboard.svg`: a monitor pulse over the three
   status badges) instead of a borrowed Lucide heart. It ships as the
@@ -28,6 +51,11 @@ forgetting.
   generic glyph. `TestBrandAssetsSync` pins the embedded copy to the
   canonical asset; `TestBrandAssetsSelfContained` forbids `currentColor`
   and CSS custom properties in an asset served outside the dashboard's DOM.
+  The page-title mark carries intrinsic `width`/`height` (36px, the `h-9`
+  box) so it cannot render at the SVG default size before CSS loads or on
+  a page whose stylesheet lacks the utilities (that default was 512px and
+  pushed the 375px layout into horizontal overflow, caught by
+  `TestBrowser_MobileViewport`).
 - **Native OIDC login** (`dashboard.WithOIDC`, plus the
   `HEALTH_HUB_OIDC_*` environment family for the `health-hub` binary and
   a `services.health-dashboard.oidc` submodule for the NixOS module):
