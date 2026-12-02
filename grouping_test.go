@@ -200,19 +200,19 @@ func TestStorageKey_SourceModeKeysPerCard(t *testing.T) {
 	vm.PersistCollapse = true
 
 	services := checkGroup{Title: groupTitleServices}
-	cv := checkGroup{Title: "cv"}
+	cvCard := checkGroup{Title: "cvCard"}
 
 	if key := storageKey(vm, services); key != "health-source-Services-collapsed" {
 		t.Errorf("Services card key = %q (want health-source-Services-collapsed)", key)
 	}
 
-	if key := storageKey(vm, cv); key != "health-source-cv-collapsed" {
-		t.Errorf("cv card key = %q", key)
+	if key := storageKey(vm, cvCard); key != "health-source-cv-collapsed" {
+		t.Errorf("cvCard card key = %q", key)
 	}
 
 	vm.PersistCollapse = false
 
-	if key := storageKey(vm, cv); key != "" {
+	if key := storageKey(vm, cvCard); key != "" {
 		t.Errorf("persistence disabled must yield no key, got %q", key)
 	}
 
@@ -272,7 +272,8 @@ func TestStorageSlug_IsInjective(t *testing.T) {
 		seen[slug] = title
 
 		for _, c := range []byte(slug) {
-			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '%') {
+			isPlain := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+			if !isPlain && c != '-' && c != '%' {
 				t.Errorf("slug %q of %q carries character %q", slug, title, c)
 			}
 		}
@@ -447,15 +448,15 @@ func TestCollapse_SourceModeCollapsesEachLargePassCard(t *testing.T) {
 // collapsibleOpenTag returns the <details> opening tag carrying the given
 // persistence key, or "" when no such section is rendered.
 func collapsibleOpenTag(body, key string) string {
-	at := strings.Index(body, `data-collapsible="`+key+`"`)
-	if at < 0 {
+	keyOffset := strings.Index(body, `data-collapsible="`+key+`"`)
+	if keyOffset < 0 {
 		return ""
 	}
 
-	start := strings.LastIndex(body[:at], "<details")
-	end := at + strings.Index(body[at:], ">")
+	start := strings.LastIndex(body[:keyOffset], "<details")
+	end := keyOffset + strings.Index(body[keyOffset:], ">")
 
-	if start < 0 || end < at {
+	if start < 0 || end < keyOffset {
 		return ""
 	}
 
