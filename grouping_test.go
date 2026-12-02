@@ -1,6 +1,9 @@
 package dashboard
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -374,4 +377,87 @@ func TestGroupChecks_NeverEmitEmptyGroups(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestCollapse_SourceModeCollapsesEachLargePassCard pins the source-grouped
+// page at the render boundary: every pass-status card with at least
+// threshold rows renders as a closed <details> (a 120-check hub otherwise
+// renders every green table expanded), a problem card stays a plain card,
+// and each collapsible card carries its own persistence key.
+func TestCollapse_SourceModeCollapsesEachLargePassCard(t *testing.T) {
+	t.Parallel()
+
+	checks := map[string]health.Check{}
+	for i := range 9 {
+		name := fmt.Sprintf("svc-%02d", i+1)
+		checks["cv/"+name] = health.Check{Status: health.StatusPass}
+		checks["tq/"+name] = health.Check{Status: health.StatusPass}
+	}
+	checks["bad/api"] = health.Check{Status: health.StatusWarn, Error: "dead letters"}
+	checks["tiny/api"] = health.Check{Status: health.StatusPass}
+
+	probe := &plainProber{resp: health.Response{Status: health.StatusWarn, Checks: checks}}
+	dash := New(probe,
+		WithGrouping(GroupBySource),
+		WithPersistCollapse(),
+	)
+
+	rec := httptest.NewRecorder()
+	dash.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("render failed: %d", rec.Code)
+	}
+
+	body := rec.Body.String()
+
+	for _, key := range []string{"health-source-cv-collapsed", "health-source-tq-collapsed"} {
+		if tag := collapsibleOpenTag(body, key); tag == "" {
+			t.Fatalf("card %s is not a persistence-keyed collapsible section, body:\n%s", key, body)
+		} else if strings.Contains(tag, " open") {
+			t.Errorf("card %s renders open; want closed (9 rows ≥ threshold 8): %s", key, tag)
+		}
+	}
+
+	// A small pass card is collapsible too (the operator may fold it by
+	// hand and keep it folded), but the default leaves it open.
+	if tag := collapsibleOpenTag(
+		body,
+		"health-source-tiny-collapsed",
+	); !strings.Contains(
+		tag,
+		" open",
+	) {
+		t.Errorf("a pass card below the threshold must default to open: %s", tag)
+	}
+
+	if strings.Count(body, "data-collapsible=") != 3 {
+		t.Errorf(
+			"collapsible cards = %d, want exactly 3 (cv, tq, tiny)",
+			strings.Count(body, "data-collapsible="),
+		)
+	}
+
+	if !strings.Contains(body, `id="group-problems"`) ||
+		strings.Contains(body, "health-source-tq-dlq") {
+		t.Error("the problem card must stay a plain problem card")
+	}
+}
+
+// collapsibleOpenTag returns the <details> opening tag carrying the given
+// persistence key, or "" when no such section is rendered.
+func collapsibleOpenTag(body, key string) string {
+	at := strings.Index(body, `data-collapsible="`+key+`"`)
+	if at < 0 {
+		return ""
+	}
+
+	start := strings.LastIndex(body[:at], "<details")
+	end := at + strings.Index(body[at:], ">")
+
+	if start < 0 || end < at {
+		return ""
+	}
+
+	return body[start : end+1]
 }
