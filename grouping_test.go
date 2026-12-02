@@ -200,7 +200,7 @@ func TestStorageKey_SourceModeKeysPerCard(t *testing.T) {
 	vm.PersistCollapse = true
 
 	services := checkGroup{Title: groupTitleServices}
-	cvCard := checkGroup{Title: "cvCard"}
+	cvCard := checkGroup{Title: "cv"}
 
 	if key := storageKey(vm, services); key != "health-source-Services-collapsed" {
 		t.Errorf("Services card key = %q (want health-source-Services-collapsed)", key)
