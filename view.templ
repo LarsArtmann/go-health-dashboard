@@ -3,6 +3,7 @@ package dashboard
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -19,28 +20,64 @@ import (
 // uses when WithPersistCollapse is enabled.
 const collapseStorageKeyName = "health-healthy-group-collapsed"
 
-// storageKey returns the CollapsibleSection persistence key when collapse
-// persistence is enabled, otherwise empty (no data-collapsible attribute).
-// Source-grouped pages never persist: they can render several pass-status
-// sections, and one localStorage key shared across them would couple their
-// open/closed states.
-func storageKey(data viewModel) string {
-	if data.PersistCollapse && data.Grouping != GroupBySource {
+// sourceCollapseKeyPrefix wraps a per-source card's persistence key. In
+// GroupBySource mode every pass-status card is its own collapsible section,
+// so each persists under its own key (derived from the card title) instead
+// of sharing the healthy group's.
+const sourceCollapseKeyPrefix = "health-source-"
+const sourceCollapseKeySuffix = "-collapsed"
+
+// storageKey returns the CollapsibleSection persistence key for a
+// pass-status card when collapse persistence is enabled, otherwise empty
+// (no data-collapsible attribute). Severity mode has one healthy group under
+// one fixed key; source mode keys each card by its title.
+func storageKey(data viewModel, group checkGroup) string {
+	if !data.PersistCollapse {
+		return ""
+	}
+
+	if data.Grouping != GroupBySource {
 		return collapseStorageKeyName
 	}
 
-	return ""
+	return sourceCollapseKeyPrefix + storageSlug(group.Title) + sourceCollapseKeySuffix
+}
+
+// storageSlug makes a card title safe and unambiguous as a storage key
+// fragment: ASCII letters, digits and hyphen pass through and every other
+// UTF-8 byte becomes %XX, so two titles can never collapse into one key
+// (case is preserved: remote names are case-sensitive). The title is the post-anonymization one, so public mode keys
+// stay as generic as the page.
+func storageSlug(title string) string {
+	const hexDigits = "0123456789abcdef"
+
+	var b strings.Builder
+
+	for _, c := range []byte(title) {
+		switch {
+		case (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-':
+			b.WriteByte(c)
+		default:
+			b.WriteByte('%')
+			b.WriteByte(hexDigits[c>>4])
+			b.WriteByte(hexDigits[c&0x0f])
+		}
+	}
+
+	return b.String()
 }
 
 // brandTitle renders the page heading with the dashboard's brand mark. The
 // mark is the favicon route's own asset (FaviconURL), so tab identity and
 // header identity can never diverge; it is decorative (empty alt,
 // aria-hidden) because the title text carries the name. An empty favicon
-// route renders the plain title text without an image.
+// route renders the plain title text without an image. The mark carries
+// intrinsic width/height (h-9 = 36px) so it keeps its size before CSS loads
+// and on pages whose stylesheet does not know the utility classes.
 templ brandTitle(data viewModel) {
 	<span class="flex items-center gap-3">
 		if data.FaviconURL != "" {
-			<img src={ data.FaviconURL } alt="" aria-hidden="true" class="h-9 w-9 shrink-0"/>
+			<img src={ data.FaviconURL } alt="" aria-hidden="true" width="36" height="36" class="h-9 w-9 shrink-0"/>
 		}
 		{ data.Title }
 	</span>
@@ -271,8 +308,8 @@ templ dashboardContent(data viewModel) {
 				if group.Status == health.StatusPass {
 					@display.CollapsibleSection(display.CollapsibleSectionProps{
 						Title:      healthyGroupSummary(group),
-						Collapsed:  data.HealthyCollapsed,
-						StorageKey: storageKey(data),
+						Collapsed:  group.Collapsed,
+						StorageKey: storageKey(data, group),
 					}) {
 						@groupTable(group, data.Evidence)
 					}

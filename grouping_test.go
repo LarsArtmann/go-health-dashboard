@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -110,21 +111,172 @@ func TestBuildViewModel_GroupBySourceSetsGrouping(t *testing.T) {
 	}
 }
 
-func TestApplyCollapsePolicy_SkipsSourceGrouping(t *testing.T) {
+// TestApplyCollapsePolicy_SourceModeCollapsesPerCard pins the per-card
+// policy: in source mode only pass-status cards with at least threshold rows
+// collapse, problem cards never do, and the page-level severity fields stay
+// unset because no single healthy group exists.
+func TestApplyCollapsePolicy_SourceModeCollapsesPerCard(t *testing.T) {
 	t.Parallel()
 
 	vm := buildViewModel(health.Response{Checks: sourceChecks()}, "T", "/sse", GroupBySource)
-	applyCollapsePolicy(
-		&vm,
-		1,
-	) // threshold 1 with 2-row pass sources would collapse in severity mode
+	applyCollapsePolicy(&vm, 2) // api's 2 rows would collapse in severity mode
 
-	if vm.HealthyCount != 0 {
-		t.Errorf("HealthyCount must stay 0 in source mode, got %d", vm.HealthyCount)
+	if vm.HealthyCount != 0 || vm.HealthyCollapsed {
+		t.Errorf(
+			"page-level healthy fields must stay unset in source mode, got count=%d collapsed=%v",
+			vm.HealthyCount,
+			vm.HealthyCollapsed,
+		)
 	}
 
-	if vm.HealthyCollapsed {
-		t.Error("source mode must never auto-collapse via the severity policy")
+	want := map[string]bool{"Services": false, "api": false, "worker": false}
+
+	for _, group := range vm.Groups {
+		if group.Collapsed {
+			t.Errorf(
+				"card %q (status %q, %d rows) must not collapse",
+				group.Title,
+				group.Status,
+				len(group.Rows),
+			)
+		}
+
+		delete(want, group.Title)
+	}
+
+	if len(want) != 0 {
+		t.Errorf("cards missing from the view model: %v", want)
+	}
+
+	large := map[string]health.Check{
+		"cv/api":    {Status: health.StatusPass},
+		"cv/db":     {Status: health.StatusPass},
+		"cv/cache":  {Status: health.StatusPass},
+		"tq/dlq":    {Status: health.StatusWarn, Error: "538 dead letters"},
+		"tq/api":    {Status: health.StatusWarn, Error: "slow"},
+		"tq/worker": {Status: health.StatusWarn, Error: "stale"},
+	}
+
+	vm = buildViewModel(health.Response{Checks: large}, "T", "/sse", GroupBySource)
+	applyCollapsePolicy(&vm, 3)
+
+	for _, group := range vm.Groups {
+		wantCollapsed := group.Status == health.StatusPass && len(group.Rows) >= 3
+
+		if group.Collapsed != wantCollapsed {
+			t.Errorf(
+				"card %q (status %q, %d rows) collapsed=%v, want %v",
+				group.Title,
+				group.Status,
+				len(group.Rows),
+				group.Collapsed,
+				wantCollapsed,
+			)
+		}
+	}
+
+	// A zero threshold is the documented opt-out in both modes.
+	vm = buildViewModel(health.Response{Checks: large}, "T", "/sse", GroupBySource)
+	applyCollapsePolicy(&vm, 0)
+
+	for _, group := range vm.Groups {
+		if group.Collapsed {
+			t.Errorf("card %q collapsed with threshold 0", group.Title)
+		}
+	}
+}
+
+// TestStorageKey_SourceModeKeysPerCard pins the one-key-per-card rule that
+// made source-mode persistence safe: each pass-status card persists under
+// its own key, distinct keys stay distinct, and public mode keys stay
+// generic because they derive from the masked title.
+func TestStorageKey_SourceModeKeysPerCard(t *testing.T) {
+	t.Parallel()
+
+	vm := buildViewModel(health.Response{Checks: sourceChecks()}, "T", "/sse", GroupBySource)
+	vm.PersistCollapse = true
+
+	services := checkGroup{Title: groupTitleServices}
+	cv := checkGroup{Title: "cv"}
+
+	if key := storageKey(vm, services); key != "health-source-Services-collapsed" {
+		t.Errorf("Services card key = %q (want health-source-Services-collapsed)", key)
+	}
+
+	if key := storageKey(vm, cv); key != "health-source-cv-collapsed" {
+		t.Errorf("cv card key = %q", key)
+	}
+
+	vm.PersistCollapse = false
+
+	if key := storageKey(vm, cv); key != "" {
+		t.Errorf("persistence disabled must yield no key, got %q", key)
+	}
+
+	public := vm
+	public.PersistCollapse = true
+	anonymizeViewModel(&public)
+
+	for _, group := range public.Groups {
+		if key := storageKey(
+			public,
+			group,
+		); strings.Contains(key, "worker") ||
+			strings.Contains(key, "api") {
+			t.Errorf("public-mode key %q leaks a source name", key)
+		}
+	}
+
+	severity := buildViewModel(
+		health.Response{Checks: sourceChecks()},
+		"T",
+		"/sse",
+		GroupBySeverity,
+	)
+	severity.PersistCollapse = true
+
+	if key := storageKey(severity, severity.Groups[0]); key != collapseStorageKeyName {
+		t.Errorf("storageKey in severity mode: want %q, got %q", collapseStorageKeyName, key)
+	}
+}
+
+// TestStorageSlug_IsInjective pins the key-fragment encoder: distinct titles
+// never share a key, whatever characters they contain.
+func TestStorageSlug_IsInjective(t *testing.T) {
+	t.Parallel()
+
+	titles := []string{
+		"Indexer-Web",
+		"indexer web",
+		"indexer/web",
+		"indexer-web",
+		"indexer_web",
+		"cv.agent",
+		"tq",
+		"tq ",
+		"über",
+		"",
+	}
+	seen := make(map[string]string, len(titles))
+
+	for _, title := range titles {
+		slug := storageSlug(title)
+
+		if other, clash := seen[slug]; clash {
+			t.Errorf("titles %q and %q share slug %q", other, title, slug)
+		}
+
+		seen[slug] = title
+
+		for _, c := range []byte(slug) {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '%') {
+				t.Errorf("slug %q of %q carries character %q", slug, title, c)
+			}
+		}
+	}
+
+	if got := storageSlug("Indexer-Web"); got != "Indexer-Web" {
+		t.Errorf("plain titles pass through verbatim, got %q", got)
 	}
 }
 
@@ -168,32 +320,6 @@ func TestAnonymizeViewModel_KeepsMetadataTexts(t *testing.T) {
 			"since metadata is non-identifying and must survive masking, got %q",
 			row.SinceText,
 		)
-	}
-}
-
-func TestStorageKey_NeverPersistsInSourceMode(t *testing.T) {
-	t.Parallel()
-
-	vm := buildViewModel(health.Response{Checks: sourceChecks()}, "T", "/sse", GroupBySource)
-	vm.PersistCollapse = true
-
-	if key := storageKey(vm); key != "" {
-		t.Errorf(
-			"storageKey in source mode: want empty (several pass sections must not share one key), got %q",
-			key,
-		)
-	}
-
-	severity := buildViewModel(
-		health.Response{Checks: sourceChecks()},
-		"T",
-		"/sse",
-		GroupBySeverity,
-	)
-	severity.PersistCollapse = true
-
-	if key := storageKey(severity); key != collapseStorageKeyName {
-		t.Errorf("storageKey in severity mode: want %q, got %q", collapseStorageKeyName, key)
 	}
 }
 

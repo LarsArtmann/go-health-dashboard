@@ -84,11 +84,13 @@ templ connectionPill() {
 // every configuration: the pill section only wires when the pill markup is
 // present, and the persistence section only runs when the server opted in.
 //
-// The persistence half stores the healthy group's open/closed state in
-// localStorage and re-applies it after every SSE patch (patches re-derive
-// the server-side default, which would otherwise undo the operator's
-// choice). Storage keys off summary clicks (user intent) because patch
-// merges also flip the open attribute and would erase the stored choice.
+// The persistence half stores each collapsible card's open/closed state in
+// localStorage, keyed by the card's own data-collapsible value (the healthy
+// group in severity mode, one key per pass-status source card in source
+// mode), and re-applies it after every SSE patch (patches re-derive the
+// server-side default, which would otherwise undo the operator's choice).
+// Storage keys off summary clicks (user intent) because patch merges also
+// flip the open attribute and would erase the stored choice.
 templ pageBootstrap(data viewModel) {
 	<script if data.DatastarNonce != "" {
 	nonce={ data.DatastarNonce }
@@ -96,31 +98,46 @@ templ pageBootstrap(data viewModel) {
 	data-health-collapse-persist="true"
 }>
 		(function () {
-			'use strict';
-			if (window.__healthBootstrapInit) { return; }
+			"use strict";
+			if (window.__healthBootstrapInit) {
+				return;
+			}
 			window.__healthBootstrapInit = true;
 
 			// --- Theme toggle -------------------------------------------------
 			var html = document.documentElement;
 			function syncToggleAria(btn) {
-				if (btn) { btn.setAttribute('aria-checked', String(html.classList.contains('dark'))); }
+				if (btn) {
+					btn.setAttribute(
+						"aria-checked",
+						String(html.classList.contains("dark")),
+					);
+				}
 			}
 			function syncAllToggleAria() {
-				document.querySelectorAll('[data-theme-toggle]').forEach(syncToggleAria);
+				document
+					.querySelectorAll("[data-theme-toggle]")
+					.forEach(syncToggleAria);
 			}
 			syncAllToggleAria();
-			document.addEventListener('click', function (e) {
-				var btn = e.target.closest('[data-theme-toggle]');
-				if (!btn) { return; }
-				var isDark = html.classList.contains('dark');
-				if (isDark) {
-					html.classList.remove('dark');
-					try { localStorage.setItem('theme', 'light'); } catch (err) {}
-				} else {
-					html.classList.add('dark');
-					try { localStorage.setItem('theme', 'dark'); } catch (err) {}
+			document.addEventListener("click", function (e) {
+				var btn = e.target.closest("[data-theme-toggle]");
+				if (!btn) {
+					return;
 				}
-				html.style.colorScheme = isDark ? 'light' : 'dark';
+				var isDark = html.classList.contains("dark");
+				if (isDark) {
+					html.classList.remove("dark");
+					try {
+						localStorage.setItem("theme", "light");
+					} catch (err) {}
+				} else {
+					html.classList.add("dark");
+					try {
+						localStorage.setItem("theme", "dark");
+					} catch (err) {}
+				}
+				html.style.colorScheme = isDark ? "light" : "dark";
 				syncAllToggleAria();
 			});
 
@@ -129,51 +146,73 @@ templ pageBootstrap(data viewModel) {
 			// document-level "datastar-fetch" event (detail.type: started,
 			// finished, retrying, error, retries-failed); patch application
 			// itself dispatches datastar-patch-* types, which also mean live.
-			if (document.getElementById('conn-state-live')) {
-				var states = ['live', 'reconnecting', 'offline'];
+			if (document.getElementById("conn-state-live")) {
+				var states = ["live", "reconnecting", "offline"];
 				function setPillState(state) {
 					states.forEach(function (name) {
-						var el = document.getElementById('conn-state-' + name);
-						if (!el) { return; }
-						var hide = (name !== state);
+						var el = document.getElementById("conn-state-" + name);
+						if (!el) {
+							return;
+						}
+						var hide = name !== state;
 						el.hidden = hide;
 						// A display class (inline-flex) defeats the hidden
 						// attribute's UA rule, so the class pair below is
 						// what actually toggles visibility (issue #31);
 						// the attribute stays the semantic marker.
-						el.classList.toggle('hidden', hide);
-						el.classList.toggle('inline-flex', !hide);
+						el.classList.toggle("hidden", hide);
+						el.classList.toggle("inline-flex", !hide);
 					});
 				}
-				document.addEventListener('datastar-fetch', function (e) {
+				document.addEventListener("datastar-fetch", function (e) {
 					var type = e.detail && e.detail.type;
-					if (type === 'started' || type === 'finished') { setPillState('live'); }
-					else if (type && type.indexOf('datastar-patch-') === 0) { setPillState('live'); }
-					else if (type === 'retrying') { setPillState('reconnecting'); }
-					else if (type === 'error' || type === 'retries-failed') { setPillState('offline'); }
+					if (type === "started" || type === "finished") {
+						setPillState("live");
+					} else if (type && type.indexOf("datastar-patch-") === 0) {
+						setPillState("live");
+					} else if (type === "retrying") {
+						setPillState("reconnecting");
+					} else if (type === "error" || type === "retries-failed") {
+						setPillState("offline");
+					}
 				});
 			}
 
 			// --- Collapse persistence (WithPersistCollapse only) ---------------
-			if (document.currentScript && document.currentScript.hasAttribute('data-health-collapse-persist')) {
-				var KEY = 'health-healthy-group-collapsed';
+			if (
+				document.currentScript &&
+				document.currentScript.hasAttribute("data-health-collapse-persist")
+			) {
+				var COLLAPSIBLE = "details[data-collapsible]";
 				function applyStoredCollapse() {
-					var d = document.querySelector('details[data-collapsible]');
-					if (!d) { return; }
-					var stored;
-					try { stored = localStorage.getItem(KEY); } catch (err) { return; }
-					// Only write when the state actually differs: setting
-					// .open feeds the observer a mutation record even when
-					// the value is identical, which would loop it forever.
-					if (stored === 'open' && !d.open) { d.open = true; }
-					else if (stored === 'closed' && d.open) { d.open = false; }
+					// One pass over every collapsible card, each under its own
+					// key: re-applying is idempotent, so a source-grouped page
+					// with many cards costs one loop, not one lookup per card.
+					var sections = document.querySelectorAll(COLLAPSIBLE);
+					for (var i = 0; i < sections.length; i++) {
+						var d = sections[i];
+						var stored;
+						try {
+							stored = localStorage.getItem(d.getAttribute("data-collapsible"));
+						} catch (err) {
+							return;
+						}
+						// Only write when the state actually differs: setting
+						// .open feeds the observer a mutation record even when
+						// the value is identical, which would loop it forever.
+						if (stored === "open" && !d.open) {
+							d.open = true;
+						} else if (stored === "closed" && d.open) {
+							d.open = false;
+						}
+					}
 				}
 				applyStoredCollapse();
-				// Cross-tab consistency: another tab's collapse toggle writes the
-				// same localStorage key, and the storage event tells this tab to
-				// follow suit.
-				window.addEventListener('storage', function (e) {
-					if (e.key === KEY) { applyStoredCollapse(); }
+				// Cross-tab consistency: another tab's collapse toggle writes
+				// a card's localStorage key, and the storage event tells this
+				// tab to follow suit.
+				window.addEventListener("storage", function (e) {
+					applyStoredCollapse();
 				});
 				// Store USER intent only. A `toggle` listener cannot distinguish a
 				// user toggle from Datastar's patch merge, which syncs attributes
@@ -182,33 +221,47 @@ templ pageBootstrap(data viewModel) {
 				// the summary always precedes a user toggle (mouse and keyboard),
 				// and during click dispatch `details.open` still holds the
 				// pre-toggle state, so the flipped value is stored synchronously.
-				document.addEventListener('click', function (e) {
-					var target = e.target;
-					var summary = target && target.closest && target.closest('summary');
-					if (!summary || !summary.parentElement ||
-						!summary.parentElement.matches ||
-						!summary.parentElement.matches('details[data-collapsible]')) { return; }
-					var details = summary.parentElement;
-					try {
-						localStorage.setItem(KEY, details.open ? 'closed' : 'open');
-					} catch (err) {}
-				}, false);
+				document.addEventListener(
+					"click",
+					function (e) {
+						var target = e.target;
+						var summary = target && target.closest && target.closest("summary");
+						if (
+							!summary ||
+							!summary.parentElement ||
+							!summary.parentElement.matches ||
+							!summary.parentElement.matches("details[data-collapsible]")
+						) {
+							return;
+						}
+						var details = summary.parentElement;
+						try {
+							localStorage.setItem(
+								details.getAttribute("data-collapsible"),
+								details.open ? "closed" : "open",
+							);
+						} catch (err) {}
+					},
+					false,
+				);
 				// The SDK dispatches its datastar-patch-* fetch events BEFORE the
 				// patch is merged into the DOM, so applying on the event alone
 				// always re-opens the replaced-away node. A scoped MutationObserver
 				// reacts to the actual DOM change instead — deterministic for
 				// inner-mode element patches — with the fetch event kept as a
 				// belt-and-braces trigger.
-				document.addEventListener('datastar-fetch', function (e) {
+				document.addEventListener("datastar-fetch", function (e) {
 					var t = e.detail && e.detail.type;
-					if (t && t.indexOf('datastar-patch-') === 0) { applyStoredCollapse(); }
+					if (t && t.indexOf("datastar-patch-") === 0) {
+						applyStoredCollapse();
+					}
 				});
-				if ('MutationObserver' in window) {
-					var selector = 'details[data-collapsible]';
+				if ("MutationObserver" in window) {
+					var selector = COLLAPSIBLE;
 					var observer = new MutationObserver(function (records) {
 						for (var i = 0; i < records.length; i++) {
 							var record = records[i];
-							if (record.type === 'attributes') {
+							if (record.type === "attributes") {
 								if (record.target.matches && record.target.matches(selector)) {
 									applyStoredCollapse();
 									return;
@@ -218,9 +271,13 @@ templ pageBootstrap(data viewModel) {
 							var added = record.addedNodes;
 							for (var j = 0; j < added.length; j++) {
 								var node = added[j];
-								if (node.nodeType !== 1) { continue; }
-								if ((node.matches && node.matches(selector)) ||
-									(node.querySelector && node.querySelector(selector))) {
+								if (node.nodeType !== 1) {
+									continue;
+								}
+								if (
+									(node.matches && node.matches(selector)) ||
+									(node.querySelector && node.querySelector(selector))
+								) {
 									applyStoredCollapse();
 									return;
 								}
@@ -235,7 +292,7 @@ templ pageBootstrap(data viewModel) {
 						childList: true,
 						subtree: true,
 						attributes: true,
-						attributeFilter: ['open']
+						attributeFilter: ["open"],
 					});
 				}
 			}

@@ -130,11 +130,16 @@ const (
 // key has no source/ namespace (single-probe dashboards).
 const groupTitleServices = "Services"
 
-// checkGroup groups checks by severity for card-based layout.
+// checkGroup groups checks by severity or source for card-based layout.
 type checkGroup struct {
 	Title  string
 	Status health.Status
 	Rows   []checkRow
+	// Collapsed is the server-derived default open/closed state of a
+	// pass-status card rendered as a collapsible section (see
+	// applyCollapsePolicy). It is a default only: with WithPersistCollapse
+	// the operator's stored choice replaces it client-side.
+	Collapsed bool
 }
 
 // viewModel is the template-ready representation of a health.Response.
@@ -1081,27 +1086,34 @@ func anonymizeViewModel(vm *viewModel) {
 	}
 }
 
-// applyCollapsePolicy derives the healthy-group collapse state from the view
-// model's groups and the configured threshold: the group collapses when at
-// least threshold rows are healthy. A threshold of zero or less never
-// collapses. Both render paths (initial HTML and SSE patches) call this, so
-// a patch re-applies the default collapse state by design. Source-grouped
-// pages skip the policy: there is no single healthy group, and HealthyCount
-// stays zero so no summary claims one.
+// applyCollapsePolicy derives the pass-card collapse defaults from the view
+// model's groups and the configured threshold: a card collapses when it has
+// at least threshold rows. A threshold of zero or less never collapses.
+// Both render paths (initial HTML and SSE patches) call this, so a patch
+// re-applies the default collapse state by design.
+//
+// Severity mode has one healthy group, so its state is the page-level
+// HealthyCount/HealthyCollapsed pair. Source mode has no single healthy
+// group (HealthyCount stays zero so no summary claims one): the policy
+// applies per card instead, on that card's own Collapsed field, so a hub
+// with many all-pass sources does not render every green table expanded.
 func applyCollapsePolicy(vm *viewModel, threshold int) {
-	if vm.Grouping == GroupBySource {
-		return
-	}
+	for i := range vm.Groups {
+		group := &vm.Groups[i]
 
-	for _, group := range vm.Groups {
-		if group.Status == health.StatusPass {
+		if group.Status != health.StatusPass {
+			continue
+		}
+
+		group.Collapsed = threshold > 0 && len(group.Rows) >= threshold
+
+		if vm.Grouping != GroupBySource {
 			vm.HealthyCount = len(group.Rows)
+			vm.HealthyCollapsed = group.Collapsed
 
-			break
+			return
 		}
 	}
-
-	vm.HealthyCollapsed = threshold > 0 && vm.HealthyCount >= threshold
 }
 
 // healthyGroupSummary builds the healthy group's summary line, e.g.
