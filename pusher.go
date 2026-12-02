@@ -126,7 +126,9 @@ func (p *pusher) start(ctx context.Context) {
 func (p *pusher) broadcast() {
 	p.lastBroadcast.Store(time.Now().UnixNano())
 
-	resp := p.dashboard.currentResponse()
+	// One probe read per tick, source verdicts included: a federated hub must
+	// not pay two fetch passes for one render (see [ViewReader]).
+	resp, sourceStatuses := p.dashboard.probeView()
 	now := time.Now()
 
 	// Evidence accrues BEFORE change detection, on every tick, so the
@@ -149,7 +151,7 @@ func (p *pusher) broadcast() {
 		n.fireOnChange(resp)
 	}
 
-	evt, ok := p.renderPatch(resp)
+	evt, ok := p.renderPatch(resp, sourceStatuses)
 	if !ok {
 		return
 	}
@@ -159,14 +161,19 @@ func (p *pusher) broadcast() {
 
 // renderPatch renders the dashboard content to a Datastar ElementsPatch
 // and returns the resulting sse.Event. Returns ok=false if rendering fails.
-func (p *pusher) renderPatch(resp health.Response) (sse.Event, bool) {
+// The source statuses come from the same probe read as resp (see
+// [Dashboard.probeView]), so a patch's rows and source cards agree.
+func (p *pusher) renderPatch(
+	resp health.Response,
+	sourceStatuses map[string]health.Status,
+) (sse.Event, bool) {
 	vm := buildViewModelAtWithSourceStatuses(
 		resp,
 		p.dashboard.cfg.Title,
 		p.dashboard.cfg.Routes.SSE,
 		p.dashboard.cfg.Grouping,
 		time.Now().UTC(),
-		p.dashboard.sourceStatuses(),
+		sourceStatuses,
 	)
 	applyCollapsePolicy(&vm, p.dashboard.cfg.HealthyGroupCollapseThreshold)
 	applyLatencyTone(&vm, p.dashboard.probe.RefreshInterval())
@@ -302,8 +309,8 @@ func (d *Dashboard) sseHandler(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = stream.Close() }() //nolint:erraudit // SSE handler exit; the client is disconnecting, close errors are unactionable
 
 	// Send initial state so the client doesn't wait for the next tick.
-	resp := d.currentResponse()
-	if evt, ok := push.renderPatch(resp); ok {
+	resp, sourceStatuses := d.probeView()
+	if evt, ok := push.renderPatch(resp, sourceStatuses); ok {
 		if err := stream.Send(evt); err != nil {
 			return
 		}

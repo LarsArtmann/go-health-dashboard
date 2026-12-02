@@ -68,13 +68,34 @@ type Healthzer interface {
 // rows per card (the fallback) would render a green card under a red page;
 // probes that expose the capability let the card tell the truth.
 //
-// go-health's aggregate implements this (v0.6.0+). federation does not yet
-// (upstream gap); its dark-remotes-carry-a-fail-row design keeps the row
-// fold honest for unreachable remotes, but a draining remote's card falls
-// back to the row fold until the accessor ships there.
+// go-health's aggregate (v0.6.0+) and federation (v0.8.x+) both implement
+// this, so one capability covers both merge surfaces.
 type SourceStatuser interface {
 	// SourceStatuses folds each source's cached view to its roll-up status.
 	SourceStatuses() map[string]health.Status
+}
+
+// ViewReader is the OPTIONAL probe capability of serving the merged response
+// AND the per-source roll-up from ONE read pass. It is deliberately NOT part
+// of [Prober], for the same compatibility reason as [Healthzer] and
+// [SourceStatuser].
+//
+// Why it matters for a federated hub: federation reads are merge-on-read, so
+// [Prober.CachedResponse] plus [SourceStatuser.SourceStatuses] is TWO passes
+// — one HTTP fetch per remote each. The dashboard renders on page loads, SSE
+// connects and changing push ticks, so the duplicate pass is paid on each of
+// those, and it also mixes two instants in one render (rows from pass one,
+// source verdicts from pass two), which can show a card that contradicts its
+// own rows. A probe that ships this capability answers both questions from
+// the same fetches: half the fetches, and one instant per render.
+//
+// The dashboard degrades silently: probes without it keep the two-read path,
+// so a consumer pinning a go-health release older than the one that adds
+// federation's ReadView simply pays the two passes it always did.
+type ViewReader interface {
+	// ReadView returns the merged response and the per-source roll-up from
+	// one read pass.
+	ReadView() (health.Response, map[string]health.Status)
 }
 
 // Dashboard renders a browser-friendly health dashboard from a go-health
@@ -236,6 +257,22 @@ func (d *Dashboard) sourceStatuses() map[string]health.Status {
 	}
 
 	return nil
+}
+
+// probeView returns the sanitized response and the per-source roll-up a
+// render needs, from ONE probe read when the probe ships [ViewReader] and
+// from the two independent reads otherwise. Both render paths (initial HTML
+// and SSE patches) go through it, so a federated hub fetches each remote once
+// per render instead of twice — and the rows and the source verdicts in that
+// render describe the same instant.
+func (d *Dashboard) probeView() (health.Response, map[string]health.Status) {
+	if r, ok := d.probe.(ViewReader); ok {
+		resp, statuses := r.ReadView()
+
+		return health.CoerceValidUTF8(resp), statuses
+	}
+
+	return d.currentResponse(), d.sourceStatuses()
 }
 
 // Start launches the SSE pusher goroutine that broadcasts health updates to

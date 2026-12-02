@@ -58,7 +58,12 @@ func TestBrandAssetsSelfContained(t *testing.T) {
 
 		for _, contextDependent := range []string{"currentColor", "var(--"} {
 			if bytes.Contains(data, []byte(contextDependent)) {
-				t.Errorf("%s/%s uses %q — a standalone image resolves it to the UA default", brandAssetDir, name, contextDependent)
+				t.Errorf(
+					"%s/%s uses %q — a standalone image resolves it to the UA default",
+					brandAssetDir,
+					name,
+					contextDependent,
+				)
 			}
 		}
 	}
@@ -85,7 +90,11 @@ func TestView_HeaderBrandMark(t *testing.T) {
 	headingStart := strings.LastIndex(html[:idx], "<h1")
 	headingEnd := strings.Index(html[idx:], "</h1>")
 	if headingStart < 0 || headingEnd < 0 {
-		t.Fatalf("brand mark must render inside the page <h1> (headingStart=%d, headingEnd=%d)", headingStart, headingEnd)
+		t.Fatalf(
+			"brand mark must render inside the page <h1> (headingStart=%d, headingEnd=%d)",
+			headingStart,
+			headingEnd,
+		)
 	}
 
 	if !strings.Contains(html, "Golden Service") {

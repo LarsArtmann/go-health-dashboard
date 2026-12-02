@@ -50,7 +50,9 @@ trend.go         — TrendHandler (/health/trend: samples + transitions JSON) an
 csp.go           — RecommendedCSP(nonce) + RecommendedCSPStrict(nonce): the verified strict CSP policy and its hardened embedder variant (no unsafe-inline; unsafe-eval for the Datastar SDK; strict adds frame-ancestors/form-action/base-uri 'none')
 ratelimit.go     — Hand-rolled token bucket for WithRateLimit (429 + Retry-After; probes exempt)
 introspect.go    — IntrospectionHandler (WithIntrospection): resolved configuration as JSON, metadata-only
-favicon.go       — Embedded SVG favicon + FaviconHandler()
+favicon.go       — Embedded SVG brand mark (favicon variant) + FaviconHandler()
+assets/logo/     — Canonical brand assets (go-health-dashboard.svg full mark,
+                   favicon.svg simplified variant); flake `passthru.brandAssets`
 oidc.go          — Native OIDC login (WithOIDC/ValidateOIDC): the middleware flow (login/callback/logout, discovery + JWKS caches, token exchange, userinfo fallback, session gate)
 oidc_jwt.go      — id_token verification (RS256 via JWKS), claim contract (iss/aud/exp/nonce), oidcClaims + mergeClaims, JWK-to-RSA-key decoding
 oidc_session.go  — OIDC cookie machinery: HMAC-sealed attempt/session payloads (oidcLogin seal/unseal), random tokens, S256 challenge, the typed error page
@@ -121,6 +123,24 @@ layout), `docs/adr/0002-error-sentinel-family.md` (pusher-state sentinels),
 - **Dark mode toggle** — The dashboard header includes a `layout.ThemeToggle` button that toggles the `dark` class on `<html>`. The preference is persisted in `localStorage` and respects the OS `prefers-color-scheme` on first visit.
 - **Per-request nonce extraction** — `WithNonceExtractor(func(*http.Request) string)` computes the CSP nonce per request; it takes precedence over `WithNonce` and falls back to it when returning empty. SSE patches don't use nonces (pure inner-HTML replacements). A non-empty nonce is also stamped as `data-nonce` on the `<html>` root (`rootNonceAttrs` in status.go → `layout.PageProps.HTMLDataAttrs`; issue #23): the Datastar SDK reads the page nonce from the root to evaluate expressions without the `new Function` path under a strict CSP. Empty nonce = nil attrs = byte-identical page (pinned by `TestCSP_NonceStampedOnHTMLRoot`/`TestCSP_NoNonceOmitsRootDataAttrs`). Note: importing `github.com/a-h/templ` inside a `.templ` file trips the templ LSP — attribute-set helpers live in Go files instead.
 - **No httputil dependency** — the dashboard accepts nonce _values_, not nonce _infrastructure_; consumers wire their own middleware (e.g. pass `httputil.NonceFromRequest`) and the library stays decoupled.
+- **One brand mark, served everywhere (2026-11-29)** — the project has its
+  own logo (`assets/logo/go-health-dashboard.svg`: emerald app tile, monitor
+  pulse, the pass/warn/fail badge trio). Three surfaces consume it: the
+  embedded `/favicon.svg` (a SIMPLIFIED variant — the badges and thin strokes
+  blur below 24px), the page `<h1>` (an `<img>` whose src IS
+  `viewModel.FaviconURL`, so `WithBasePath`/`WithRoutes` move it with the
+  route; empty favicon route = plain title, no broken image; decorative
+  `alt=""` + `aria-hidden` because the title text carries the name), and
+  downstream tile packs via the flake's `passthru.brandAssets`
+  (SystemNix's PapDashboard services tab; the asset rides the same flake rev
+  as the deployed hub binary, timesheets doctrine). `TestBrandAssetsSync`
+  pins the embedded favicon to the canonical asset (a Go binary cannot embed
+  across the package-dir boundary, so the copy is committed) and
+  `TestBrandAssetsSelfContained` forbids `currentColor`/`var(--…)` in any
+  asset — both are served STANDALONE, outside the dashboard's DOM, where
+  those resolve to the UA default (the old Lucide heart favicon carried
+  `currentColor`). Goldens pin the header markup (the golden view model
+  sets FaviconURL).
 - **CSP-clean render output** — every inline `<script>` carries the nonce (`TestRender_AllScriptsCarryNonce`); zero `<style>` blocks or `style=` attributes (`TestRender_NoInlineStyles`), so `/health` needs no `style-src 'unsafe-inline'`.
 - **Single source of truth for routes** — `RegisterRoutes(mux)` reads `Config.Routes` (set via `WithRoutes`/`WithBasePath`/defaults), so the HTML-referenced SSE URL always matches the registered handler.
 - **WithMiddleware protects dashboard-owned routes only** — wraps `/health`, `/health/sse`, `/favicon.svg`, and metrics; kubelet probes stay unwrapped (the kubelet cannot authenticate; gating breaks liveness/readiness). Middleware function in, same philosophy as nonce handling.

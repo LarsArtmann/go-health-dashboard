@@ -36,7 +36,7 @@ func storageKey(data viewModel) string {
 // mark is the favicon route's own asset (FaviconURL), so tab identity and
 // header identity can never diverge; it is decorative (empty alt,
 // aria-hidden) because the title text carries the name. An empty favicon
-// route renders the plain title, byte-identical to pages without a mark.
+// route renders the plain title text without an image.
 templ brandTitle(data viewModel) {
 	<span class="flex items-center gap-3">
 		if data.FaviconURL != "" {

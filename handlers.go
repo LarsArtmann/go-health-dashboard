@@ -211,18 +211,18 @@ func (d *Dashboard) PusherLastTick() (time.Duration, bool) {
 	return time.Since(time.Unix(0, last)), true
 }
 
-// buildData constructs the viewModel from the probe's cached response.
-// When a NonceExtractor is configured, the nonce is read per-request;
-// otherwise the fixed construction-time Nonce is used.
+// buildData constructs the viewModel from one probe read (see
+// [Dashboard.probeView]). When a NonceExtractor is configured, the nonce is
+// read per-request; otherwise the fixed construction-time Nonce is used.
 func (d *Dashboard) buildData(r *http.Request) viewModel {
-	resp := d.currentResponse()
+	resp, sourceStatuses := d.probeView()
 	vm := buildViewModelAtWithSourceStatuses(
 		resp,
 		d.cfg.Title,
 		d.cfg.Routes.SSE,
 		d.cfg.Grouping,
 		time.Now().UTC(),
-		d.sourceStatuses(),
+		sourceStatuses,
 	)
 	applyCollapsePolicy(&vm, d.cfg.HealthyGroupCollapseThreshold)
 	applyLatencyTone(&vm, d.probe.RefreshInterval())

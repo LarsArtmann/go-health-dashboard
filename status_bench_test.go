@@ -87,7 +87,7 @@ func BenchmarkRenderPatch(b *testing.B) {
 			b.ReportAllocs()
 
 			for b.Loop() {
-				if _, ok := p.renderPatch(resp); !ok {
+				if _, ok := p.renderPatch(resp, nil); !ok {
 					b.Fatal("renderPatch failed")
 				}
 			}

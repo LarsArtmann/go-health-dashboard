@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo/go-health-dashboard.svg" alt="go-health-dashboard brand mark: a monitor pulse over the pass/warn/fail status badges" width="112" height="112"></p>
+
 # go-health-dashboard
 
 <p align="center">
@@ -103,7 +105,7 @@ builds a probe from a plain function — use it with `dashboard.New` +
 | --------------------- | ------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `/health`             | GET    | text/html or application/json | HTML dashboard (default) or JSON health response (Accept: application/json). JSON returns 503 when critical services fail |
 | `/health/sse`         | GET    | text/event-stream             | SSE endpoint (Datastar patch protocol)                                                                                    |
-| `/favicon.svg`        | GET    | image/svg+xml                 | SVG favicon (embedded green-heart icon)                                                                                   |
+| `/favicon.svg`        | GET    | image/svg+xml                 | SVG brand mark (embedded favicon; also rendered beside the page title)                                                    |
 | `/health/metrics`     | GET    | text/plain                    | Prometheus exposition with latency histogram (only when `WithMetrics(true)`)                                              |
 | `/health/trend`       | GET    | application/json              | Status history + transitions (only when `WithTrend`)                                                                      |
 | `/health/export`      | GET    | application/json or text/csv  | History export, `?format=csv` or `Accept: text/csv` (only when `WithTrend`)                                               |

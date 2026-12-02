@@ -17,6 +17,17 @@ forgetting.
 
 ### Added
 
+- **Brand mark** — go-health-dashboard has its own logo
+  (`assets/logo/go-health-dashboard.svg`: a monitor pulse over the three
+  status badges) instead of a borrowed Lucide heart. It ships as the
+  embedded favicon (`/favicon.svg`, simplified variant), renders beside the
+  page title (sourced from the configured favicon route, so `WithBasePath`
+  and `WithRoutes` move it with the route), and is exported as the
+  package's `passthru.brandAssets` so downstream deployments (SystemNix's
+  PapDashboard services tab) show the project's own tile logo instead of a
+  generic glyph. `TestBrandAssetsSync` pins the embedded copy to the
+  canonical asset; `TestBrandAssetsSelfContained` forbids `currentColor`
+  and CSS custom properties in an asset served outside the dashboard's DOM.
 - **Native OIDC login** (`dashboard.WithOIDC`, plus the
   `HEALTH_HUB_OIDC_*` environment family for the `health-hub` binary and
   a `services.health-dashboard.oidc` submodule for the NixOS module):

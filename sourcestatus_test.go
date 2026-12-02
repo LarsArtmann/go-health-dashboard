@@ -328,7 +328,7 @@ func TestPusher_SourceStatuses_PatchEscalates(t *testing.T) {
 	dash := New(probe, WithGrouping(GroupBySource))
 	p := newPusher(dash)
 
-	evt, ok := p.renderPatch(probe.resp)
+	evt, ok := p.renderPatch(probe.resp, probe.statuses)
 	if !ok {
 		t.Fatal("renderPatch failed")
 	}

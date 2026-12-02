@@ -88,6 +88,10 @@ func goldenViewModelForMode(t *testing.T, mode GroupMode) viewModel {
 	vm.LatencyMs = 42
 	vm.CSSPath = "/static/app.css"
 	vm.DatastarSrc = "/static/datastar.js"
+	// Production always carries the favicon route (DefaultRoutes), and the
+	// page header renders the brand mark from it — pin it so the goldens
+	// review the mark's markup, not just its absence.
+	vm.FaviconURL = "/favicon.svg"
 	vm.ShowStatCards = true
 
 	applyCollapsePolicy(&vm, 8)
