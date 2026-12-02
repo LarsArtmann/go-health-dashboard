@@ -58,6 +58,18 @@ let
     "HEALTH_HUB_OIDC_SESSION_SECRET_FILE=${cfg.oidc.sessionSecretFile}"
   ];
 
+  # Every optional knob maps to exactly one environment variable the
+  # binary documents (cmd/health-hub/main.go); an empty value means "let
+  # the binary's own default decide", so the unit's environment never
+  # carries a knob the operator did not set.
+  runtimeEnv =
+    lib.optional cfg.metrics "HEALTH_HUB_METRICS=1"
+    ++ lib.optional (cfg.pushInterval != "") "HEALTH_HUB_PUSH_INTERVAL=${cfg.pushInterval}"
+    ++ lib.optional (cfg.sseDrain != "") "HEALTH_HUB_SSE_DRAIN=${cfg.sseDrain}"
+    ++ lib.optional (cfg.timeout != "") "HEALTH_HUB_TIMEOUT=${cfg.timeout}"
+    ++ lib.optional (cfg.clientTlsCa != null) "HEALTH_HUB_CLIENT_TLS_CA=${cfg.clientTlsCa}"
+    ++ lib.optional (cfg.httpProxy != null) "HEALTH_HUB_HTTP_PROXY=${cfg.httpProxy}";
+
   # The OIDC egress fence: when the deployment pins egress CIDRs the unit
   # allows loopback plus exactly those — a co-hosted issuer behind
   # split-horizon DNS otherwise resolves to the host's OWN public address
@@ -106,6 +118,76 @@ in
         Enable the trend sparkline + timeline card (in-memory ring,
         ~1h of samples at the 2s push cadence). Purely additive — no
         persistence, no wire-contract change.
+      '';
+    };
+
+    metrics = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Serve the Prometheus text exposition at /health/metrics
+        (HEALTH_HUB_METRICS=1). Off by default, like the library option
+        it maps to: the exposition carries per-check names and latencies,
+        so turn it on only when a scraper behind the same trust boundary
+        asks for it. Scraping it costs one fetch pass over every remote.
+      '';
+    };
+
+    pushInterval = lib.mkOption {
+      type = lib.types.str;
+      default = "2s";
+      example = "10s";
+      description = ''
+        SSE push cadence as a duration string (HEALTH_HUB_PUSH_INTERVAL).
+        Every tick fetches EVERY remote once (the hub is merge-on-read),
+        so this is also the remote polling cadence: 10 remotes at 2s is
+        ~300 requests/minute across the fleet. Raise it for LAN hubs with
+        many remotes; patches still only go out when something changed.
+      '';
+    };
+
+    sseDrain = lib.mkOption {
+      type = lib.types.str;
+      default = "";
+      example = "5s";
+      description = ''
+        Graceful SSE drain window as a duration string
+        (HEALTH_HUB_SSE_DRAIN): on shutdown new SSE connections get 503
+        at once and the hub waits up to this long for connected browsers
+        to let go before closing the broadcaster. Empty (default) turns
+        the drain off.
+      '';
+    };
+
+    timeout = lib.mkOption {
+      type = lib.types.str;
+      default = "5s";
+      description = ''
+        Per-fetch deadline for each remote as a duration string
+        (HEALTH_HUB_TIMEOUT). A dark remote costs every read this much
+        wall time before it surfaces as a reachable fail row.
+      '';
+    };
+
+    clientTlsCa = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = ''
+        Trust this CA bundle for remote TLS connections
+        (HEALTH_HUB_CLIENT_TLS_CA): self-signed or private-PKI remotes.
+        Validated at startup; a missing or PEM-less file fails the unit
+        fast. Null (default) uses the system trust store.
+      '';
+    };
+
+    httpProxy = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "http://proxy:3128";
+      description = ''
+        Route remote fetches through this proxy (HEALTH_HUB_HTTP_PROXY):
+        an absolute http/https URL; credentials in the URL are allowed
+        and never logged. Null (default) connects directly.
       '';
     };
 
@@ -231,6 +313,7 @@ in
           "HEALTH_HUB_REMOTES=${lib.concatStringsSep "," cfg.remotes}"
         ]
         ++ lib.optional cfg.trend "HEALTH_HUB_TREND=1"
+        ++ runtimeEnv
         ++ oidcEnv;
         Restart = "on-failure";
         RestartSec = "5s";

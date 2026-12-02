@@ -409,10 +409,14 @@ go build -o health-hub ./cmd/health-hub
 
 NixOS hosts can deploy the hub as a systemd service instead:
 `nixosModules.default` exposes `services.health-dashboard` (`enable`,
-`remotes`, `addr`, `trend`, and — for a public hostname — an `oidc`
-submodule wiring the native login incl. LoadCredentials and an optional
+`package`, `remotes`, `addr`, `trend`, `metrics`, `pushInterval`,
+`sseDrain`, `timeout`, `clientTlsCa`, `httpProxy`, and — for a public
+hostname — an `oidc` submodule wiring the native login and an optional
 egress fence), binds loopback by default, and ships no state — front it
 with your own reverse proxy for remote access, or turn `oidc` on.
+`metrics` is off by default (opt in to make the hub scrapable at
+`/health/metrics`); `pushInterval` (default `2s`) doubles as the remote
+polling cadence.
 
 | Variable                              | Effect                                                        |
 | ------------------------------------- | ------------------------------------------------------------- |
