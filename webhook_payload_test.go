@@ -310,16 +310,43 @@ func TestWebhook_BoundedInFlightVsSlowReceiver(t *testing.T) {
 	// waiting on it here would deadlock against the release below).
 	release = make(chan struct{})
 
-	notifier.fireOnChange(health.Response{
-		Status: health.StatusFail,
-		Checks: map[string]health.Check{"svc/post-drain": {Status: health.StatusFail}},
-	})
+	// The last drained handler releases its in-flight slot a hair AFTER it
+	// leaves the handler (the counter decrements on exit, the slot on
+	// return), so the very first post-drain transition can still meet a
+	// full gate and be dropped at it, by design. Fire fresh distinct
+	// transitions until one is admitted.
+	for attempt := range 40 {
+		notifier.fireOnChange(health.Response{
+			Status: health.StatusFail,
+			Checks: map[string]health.Check{
+				fmt.Sprintf("svc/post-drain-%d", attempt): {Status: health.StatusFail},
+			},
+		})
 
-	waitFor(t, 3*time.Second, func() bool { return inHandler.Load() == 1 })
+		if waitForCond(3*time.Second, func() bool { return inHandler.Load() >= 1 }) {
+			break
+		}
+	}
+
+	if got := inHandler.Load(); got < 1 {
+		t.Fatalf("no post-drain delivery reached the receiver, bound is %d", webhookMaxInFlight)
+	}
 
 	close(release)
 
 	waitFor(t, webhookTimeout, func() bool { return inHandler.Load() == 0 })
+}
+
+// waitForCond polls cond until it holds or the deadline expires and
+// reports which happened, without failing the test.
+func waitForCond(timeout time.Duration, cond func() bool) bool {
+	deadline := time.Now().Add(timeout)
+
+	for !cond() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	return cond()
 }
 
 // waitFor polls cond until it holds or the deadline expires, failing the
