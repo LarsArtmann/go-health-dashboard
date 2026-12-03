@@ -527,11 +527,24 @@ layout), `docs/adr/0002-error-sentinel-family.md` (pusher-state sentinels),
   go.mod/`*_templ.go` state) — MECHANICAL since 2026-11-05:
   `scripts/go-tooling-gate.sh` (pgrep + `/proc/PID/cwd` attribution; runs in
   OTHER repos are informational-only and don't block; unreadable cwd fails
-  closed) is prepended to every flake app via mkApp, the devShell templ
+  closed UNLESS the owner provably cannot traverse here — the reachability
+  contract, below) is prepended to every flake app via mkApp, the devShell templ
   wrapper, the devShell `go` shell function, and pre-push check 0. Run the
   gate directly before any hand-invoked `nix develop -c go ...` that bypasses
   those paths (e.g. inside `bash scripts/<x>.sh`, which doesn't inherit the
-  devShell function). (4) `go-mod-update` sweeps the UI pins — run
+  devShell function). **Gate reachability contract (2026-12-03)** — on a
+  multi-user host every other account's cwd is unreadable (ptrace rules), so
+  fail-closed alone let a sibling user's buildflow block all Go tooling here.
+  A matched PID owned by a different non-root uid is informational when
+  `tree_reachability <repo> <uid>` answers `guarded`: it walks the repo path
+  component by component (owner, then named ACL entries under the mask, then
+  other) and any component that admits the uid makes the path `open`.
+  Everything uncertain stays blocking: root-owned PIDs, no `getfacl` on PATH,
+  a `stat` failure, an open component. Inspect alone with
+  `scripts/go-tooling-gate.sh reachability <path> [uid]`; the contract is
+  pinned by `TestGoToolingGate_*` in `scripts_gate_test.go` (16 cases, skip
+  when `getfacl`/`setfacl` are absent — `pkgs.acl` is on the devShell
+  `runtimeInputs` for exactly that reason). (4) `go-mod-update` sweeps the UI pins — run
   local gates as `buildflow --build-mode dev --exclude go-mod-update` and
   check `git diff go.mod go.sum` after ANY buildflow run (the 2026-09-22
   sweep + revert: `docs/gotchas.md`). (5) The flake's nix-build steps fail
