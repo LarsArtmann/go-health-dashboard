@@ -12,8 +12,8 @@ import (
 
 	"github.com/chromedp/chromedp"
 	health "github.com/larsartmann/go-health"
-	"github.com/larsartmann/go-health/aggregate"
 	dashboard "github.com/larsartmann/go-health-dashboard"
+	"github.com/larsartmann/go-health/aggregate"
 	"github.com/samber/do/v2"
 )
 
