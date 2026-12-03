@@ -315,3 +315,45 @@ Unknown metadata is omitted, never rendered as zero.
 rendered like "42ms". Present only when the source reports timing
 (`NewWithDetailedCheck` or a `DetailedHealthRecorder`); absent otherwise,
 never zero.
+
+## Read Terms (0.13.x)
+
+### ViewReader
+
+The optional probe capability `ReadView() (health.Response,
+map[string]health.Status)`: the merged rows AND the per-source verdicts
+from one read pass. Same optional-interface pattern as `SourceStatuser`
+(Outside `Prober`, so external implementors never break). A federated probe
+pays one HTTP fetch per remote per pass, so the two-read fallback
+(`CachedResponse` + `SourceStatuses`) doubles the fetches and mixes two
+instants in one render; a `ViewReader` removes both.
+
+### Read pass
+
+One traversal of the probe's sources. Page loads, SSE connects and changing
+push ticks each need a pass; `Dashboard.probeView()` is the single seam that
+spends it and picks one-read vs two-read by capability.
+
+## Tooling Terms
+
+### Go-tooling gate
+
+`scripts/go-tooling-gate.sh`: refuses Go tooling while a BuildFlow run is
+active in this repository (BuildFlow steps mutate `go.mod` and
+`*_templ.go` mid-flight). Attribution is by `/proc/PID/cwd`; runs rooted in
+other repositories are informational.
+
+### Reachability
+
+The gate's exemption rule for an unreadable cwd: on a multi-user host every
+other account's cwd is unreadable, so the gate walks the repo path
+component by component (owner, named ACL entries under the mask, other) and
+answers `guarded` when no component admits that uid. `guarded` means
+informational, not blocking; everything uncertain (root-owned PID, no
+`getfacl`, an open component, a `stat` failure) stays fail-closed.
+
+### Fractional refill
+
+The rate limiter's token bucket adds `max/window` tokens per elapsed second,
+not a full token per window. A test that expects a burst to be rejected must
+keep the whole burst inside the time one token needs (`window/max`).
