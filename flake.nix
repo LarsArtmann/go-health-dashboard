@@ -215,6 +215,8 @@
               pkgs.markdownlint-cli
               pkgs.trash-cli
               pkgs.chromium
+              # getfacl/setfacl: scripts/go-tooling-gate.sh reachability + its tests
+              pkgs.acl
             ];
 
             GOWORK = "off";
