@@ -52,12 +52,12 @@ tree_reachability() {
 		prefix="$prefix/$component"
 		path=${path#"$component"}
 		path=${path#/}
-		if component_admits "$prefix" "$uid"; then
-			echo open
+		if ! component_admits "$prefix" "$uid"; then
+			echo guarded
 			return 0
 		fi
 	done
-	echo guarded
+	echo open
 }
 
 component_admits() {
