@@ -447,6 +447,25 @@ Grouped screenshot captured by `screenshot_test.go`
 `bash scripts/capture-screenshots.sh grouped`). The same view is available
 in-process with `dashboard.WithGrouping(dashboard.GroupBySource)`.
 
+### One Read Per Render (`ViewReader`)
+
+A federated probe is merge-on-read: every `CachedResponse()` is one HTTP
+fetch per remote. Source-grouped rendering also asks for each source's
+roll-up (`SourceStatuses()`), which is a second fetch pass. The dashboard
+takes whichever the probe offers:
+
+| Probe implements                             | Reads per render | Consistency                                   |
+| -------------------------------------------- | ---------------- | --------------------------------------------- |
+| `ReadView() (health.Response, map[string]health.Status)` | one pass  | rows and source verdicts from the same instant |
+| `CachedResponse()` + `SourceStatuses()` only  | two passes       | rows from pass one, verdicts from pass two     |
+
+The second row can show a card whose verdict contradicts its own rows (a
+remote that flipped between the passes). Probes offering `ReadView` halve
+the remote fetches and remove that window. Nothing to configure: the
+capability is detected at construction and the two-read path is the
+fallback, so older go-health releases keep working unchanged. JSON, metrics
+and export still read the response alone; they render no source verdicts.
+
 ## How Real-Time Works
 
 The dashboard uses [Datastar](https://data-star.dev) for real-time DOM updates:
