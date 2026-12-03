@@ -67,7 +67,7 @@ component_admits() {
 	fi
 	mode=$(stat -L -c %A "$component" 2>/dev/null) || return 0
 	case "$mode" in
-	????????[xt])
+	?????????[xt])
 		return 0
 		;;
 	esac
