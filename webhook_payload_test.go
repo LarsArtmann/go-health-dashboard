@@ -234,8 +234,10 @@ func TestWebhook_BoundedInFlightVsSlowReceiver(t *testing.T) {
 	t.Parallel()
 
 	var (
-		release   = make(chan struct{})
-		inHandler atomic.Int64
+		releaseFirst = make(chan struct{})
+		releaseLast  = make(chan struct{})
+		generation   atomic.Int64
+		inHandler    atomic.Int64
 		peak      atomic.Int64
 		handled   atomic.Int64
 	)
@@ -256,8 +258,17 @@ func TestWebhook_BoundedInFlightVsSlowReceiver(t *testing.T) {
 		// Bounded hang: release unblocks on schedule; the timer keeps a
 		// failing test from deadlocking server teardown for the full
 		// webhookTimeout.
+		// The channel is chosen through the atomic generation, never through a
+		// reassigned capture: the gate can release a slot while this
+		// goroutine has not run yet, so a plain variable would be read here
+		// racily against the test body's next phase.
+		gate := releaseFirst
+		if generation.Load() == 1 {
+			gate = releaseLast
+		}
+
 		select {
-		case <-release:
+		case <-gate:
 		case <-time.After(webhookTimeout + time.Second):
 		}
 
@@ -303,8 +314,11 @@ func TestWebhook_BoundedInFlightVsSlowReceiver(t *testing.T) {
 	// Release the receiver and let the bounded set drain. The slot is the
 	// gate's own state, so the drain is awaited on it: the handler counter
 	// already reads zero while the last deliveries are still returning.
-	close(release)
-	release = make(chan struct{})
+	// The generation flips BEFORE the close so a not-yet-scheduled handler
+	// of the drained batch either sees 0 and the closed first gate, or 1
+	// and waits on the last gate below — never an unreadable mix.
+	generation.Store(1)
+	close(releaseFirst)
 
 	waitFor(t, webhookTimeout, func() bool { return notifier.inFlight.Load() == 0 })
 
@@ -325,7 +339,7 @@ func TestWebhook_BoundedInFlightVsSlowReceiver(t *testing.T) {
 		t.Fatalf("no post-drain delivery reached the receiver, bound is %d", webhookMaxInFlight)
 	}
 
-	close(release)
+	close(releaseLast)
 
 	waitFor(t, webhookTimeout, func() bool { return inHandler.Load() == 0 })
 }
