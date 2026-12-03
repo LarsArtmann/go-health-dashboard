@@ -112,7 +112,7 @@ named_acl_entry_executes() {
 			return 0
 			;;
 		esac
-	done <<< "$acl"
+	done <<<"$acl"
 	return 1
 }
 

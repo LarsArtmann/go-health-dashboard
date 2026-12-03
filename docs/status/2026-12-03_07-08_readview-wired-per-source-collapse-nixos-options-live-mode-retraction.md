@@ -14,18 +14,18 @@ the headline "live-mode defect" of the previous report was a false diagnosis.
 
 ## 0. Ground truth at report time (measured, not remembered)
 
-| Fact | Value | Source |
-| ---- | ----- | ------ |
-| Local clock | 2026-12-03 07:08 CET | `date` |
-| go-health-dashboard HEAD | `cf56186` (2026-12-02 07:46 CET), tree clean, 0 commits unpushed | `git status`, `git log`, `git rev-list` |
-| go-health HEAD | `8e4673c` (2026-12-02 07:47 CET), tree clean, 0 commits unpushed | same |
-| Dashboard CI, final tree | push run on `cf56186`: **success** (2026-12-02 10:09Z) | `gh run list --workflow CI` |
-| Dashboard CI, mid-session | push run on `58fcdc9`: **failure** (2026-12-02 05:14Z), later push healed it | same |
-| Dashboard CI, other | pull_request run on `d80ca27`: failure (2026-12-02 10:19Z), not mine, not investigated | same |
-| Dashboard "Master Red Alert" | success (2026-12-03 05:36Z) | `gh run list` |
-| go-health CI, final tree | push run on `8e4673c`: **failure**, 4 of 5 jobs green | `gh run view 46858263113` |
-| go-health CI history | every push run since `e4f4a4a` (2026-11-27 16:24Z) is a failure: 9 of 9 | `gh run list --workflow CI` |
-| All commits | authored by the auto-commit daemon ("chore: auto-commit N changed file(s)"); I committed nothing myself | `git log` |
+| Fact                         | Value                                                                                                   | Source                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Local clock                  | 2026-12-03 07:08 CET                                                                                    | `date`                                  |
+| go-health-dashboard HEAD     | `cf56186` (2026-12-02 07:46 CET), tree clean, 0 commits unpushed                                        | `git status`, `git log`, `git rev-list` |
+| go-health HEAD               | `8e4673c` (2026-12-02 07:47 CET), tree clean, 0 commits unpushed                                        | same                                    |
+| Dashboard CI, final tree     | push run on `cf56186`: **success** (2026-12-02 10:09Z)                                                  | `gh run list --workflow CI`             |
+| Dashboard CI, mid-session    | push run on `58fcdc9`: **failure** (2026-12-02 05:14Z), later push healed it                            | same                                    |
+| Dashboard CI, other          | pull_request run on `d80ca27`: failure (2026-12-02 10:19Z), not mine, not investigated                  | same                                    |
+| Dashboard "Master Red Alert" | success (2026-12-03 05:36Z)                                                                             | `gh run list`                           |
+| go-health CI, final tree     | push run on `8e4673c`: **failure**, 4 of 5 jobs green                                                   | `gh run view 46858263113`               |
+| go-health CI history         | every push run since `e4f4a4a` (2026-11-27 16:24Z) is a failure: 9 of 9                                 | `gh run list --workflow CI`             |
+| All commits                  | authored by the auto-commit daemon ("chore: auto-commit N changed file(s)"); I committed nothing myself | `git log`                               |
 
 The go-health CI failure on the final tree is exactly one step:
 `Vet + Lint` → `golangci-lint`, 6 findings, all in ONE file:
@@ -48,19 +48,19 @@ what CI lint rejects. I did not fix it (not mine, and the owner said wait).
 
 ## a) FULLY DONE (each item verified as stated)
 
-| # | Item | Repo / files | Verified by |
-| - | ---- | ------------ | ----------- |
-| 1 | Live-mode contradiction resolved as a DOCUMENTATION fix, no behavior change. `readinessResponse` body is byte-identical to before; only its comment changed. Godoc of `WithRefreshInterval` and `WithLiveThrottle`, package doc, README, FEATURES and TODO row 45 now state the truth: live mode evaluates per request only until a snapshot is published; `Start` publishes the boot batch even at interval zero; only `WithLiveThrottle` replaces it afterwards. | go-health: `handlers.go` (comment only), `options.go`, `doc.go`, `README.md`, `FEATURES.md`, `TODO_LIST.md`, `AGENTS.md` | `TestReadiness_CachedMode_ServesFromCache` (the pinned contract) passes again; `go test ./... -count=1` all packages `ok` |
-| 2 | `probe_live_mode_test.go` rewritten from 3 red "defect" tests to 3 green contract pins: started + unthrottled = boot snapshot forever, never started = one batch per request, throttled = refreshes once the snapshot ages past the window. | go-health | `go test . -run TestLiveMode_` green; lint clean after switching to a sentinel error |
-| 3 | ReadView made consistent with the repo's decision record: the dangling `docs/federation-read-view-design.md` link now points at `docs/accessor-read-cost-design.md`; that record carries a dated 2026-12-02 addendum explaining why `ReadView` is not the rejected "combined accessor"; `ReadView` added to the `api:federation` block; FEATURES names it; CHANGELOG `[Unreleased]` has Added + Fixed entries. | go-health: `federation/federation.go`, `docs/federation-design.md`, `docs/accessor-read-cost-design.md`, `FEATURES.md`, `CHANGELOG.md` | `nix run .#docs-check` → OK (0 drifts, was 3) |
-| 4 | Dashboard consumes the `ViewReader` capability on BOTH render paths: `buildData` (initial HTML) and the pusher (`broadcast` + `sseHandler` initial send) go through `Dashboard.probeView()`. The two broken `renderPatch` call sites are fixed. The overstated "doubles steady-state traffic" godoc is corrected. | dashboard: `dashboard.go`, `handlers.go`, `pusher.go`, `sourcestatus_test.go`, `status_bench_test.go` | `go vet ./...` clean; `TestProbeView_OneReadPerRender` + `TestProbeView_LegacyProbeKeepsTwoReads` (`probeview_test.go`) green |
-| 5 | Per-source-card collapse: `checkGroup.Collapsed`, `applyCollapsePolicy` applies the threshold per card in `GroupBySource` (page-level fields stay unset there), problem cards never collapse, small pass cards stay open. | dashboard: `status.go`, `view.templ` | `TestApplyCollapsePolicy_SourceModeCollapsesPerCard`, `TestCollapse_SourceModeCollapsesEachLargePassCard` green |
-| 6 | Per-card collapse persistence: `storageKey(data, group)` keys each source card as `health-source-<title>-collapsed`; `storageSlug` is injective (letters/digits/hyphen pass through, every other UTF-8 byte is percent-encoded, case preserved); keys derive from the post-anonymization title so public mode stays generic; the page script is key-agnostic (one loop over every `details[data-collapsible]`). The two tests that pinned the old "source mode never collapses, never persists" rule are replaced. | dashboard: `view.templ`, `page_scripts.templ`, `grouping_test.go` | `TestStorageKey_SourceModeKeysPerCard`, `TestStorageSlug_IsInjective` green; severity-mode browser test `TestBrowser_CollapsePersistInteract` still green |
-| 7 | Brand-mark `<img>` carries intrinsic `width="36" height="36"`. Without it the SVG rendered 512px wide in the browser harness and the 375px layout overflowed. | dashboard: `view.templ` | `TestBrowser_MobileViewport` 3/3 passes (was a deterministic failure) |
-| 8 | Seven golden files regenerated so they match `view.templ` (they were stale from the uncommitted 2026-11-29 brand-mark work). | dashboard: `testdata/golden/*.html` | `go test -run TestGoldenRender` green; CI Test job green |
-| 9 | NixOS module options `metrics` (off), `pushInterval` (`2s`), `sseDrain` (off), `timeout` (`5s`), `clientTlsCa`, `httpProxy`, mapped onto the hub's `HEALTH_HUB_*` variables; README module paragraph corrected (it still claimed LoadCredentials). | dashboard: `nix/nixos-module.nix`, `README.md` | evaluated through a full `lib.nixosSystem`: default config emits `ADDR`, `REMOTES`, `TREND`, `PUSH_INTERVAL=2s`, `TIMEOUT=5s`; explicit config emits all nine |
-| 10 | Docs: dashboard CHANGELOG (4 entries), AGENTS.md (3 new bullets + 2 gotchas), DOMAIN_LANGUAGE.md (collapse + persistence terms), FEATURES.md test count (394 functions / 54 files), correction banner on the previous status report; go-health AGENTS.md (ReadView bullet + live-mode note, kept under the 220-line cap). | both repos | go-health `docs-check` OK; dashboard CI Hygiene job green |
-| 11 | Quote-agnostic pill assertion: `nix fmt` (templ-fmt) rewrote the inline script's single quotes to double quotes, which turned `TestConnectionPill_MarkupAndStates` red; it now matches `["']…["']`. | dashboard: `collapse_test.go` | test green; CI green |
+| #  | Item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Repo / files                                                                                                                           | Verified by                                                                                                                                                   |
+| -- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1  | Live-mode contradiction resolved as a DOCUMENTATION fix, no behavior change. `readinessResponse` body is byte-identical to before; only its comment changed. Godoc of `WithRefreshInterval` and `WithLiveThrottle`, package doc, README, FEATURES and TODO row 45 now state the truth: live mode evaluates per request only until a snapshot is published; `Start` publishes the boot batch even at interval zero; only `WithLiveThrottle` replaces it afterwards.                                                 | go-health: `handlers.go` (comment only), `options.go`, `doc.go`, `README.md`, `FEATURES.md`, `TODO_LIST.md`, `AGENTS.md`               | `TestReadiness_CachedMode_ServesFromCache` (the pinned contract) passes again; `go test ./... -count=1` all packages `ok`                                     |
+| 2  | `probe_live_mode_test.go` rewritten from 3 red "defect" tests to 3 green contract pins: started + unthrottled = boot snapshot forever, never started = one batch per request, throttled = refreshes once the snapshot ages past the window.                                                                                                                                                                                                                                                                        | go-health                                                                                                                              | `go test . -run TestLiveMode_` green; lint clean after switching to a sentinel error                                                                          |
+| 3  | ReadView made consistent with the repo's decision record: the dangling `docs/federation-read-view-design.md` link now points at `docs/accessor-read-cost-design.md`; that record carries a dated 2026-12-02 addendum explaining why `ReadView` is not the rejected "combined accessor"; `ReadView` added to the `api:federation` block; FEATURES names it; CHANGELOG `[Unreleased]` has Added + Fixed entries.                                                                                                     | go-health: `federation/federation.go`, `docs/federation-design.md`, `docs/accessor-read-cost-design.md`, `FEATURES.md`, `CHANGELOG.md` | `nix run .#docs-check` → OK (0 drifts, was 3)                                                                                                                 |
+| 4  | Dashboard consumes the `ViewReader` capability on BOTH render paths: `buildData` (initial HTML) and the pusher (`broadcast` + `sseHandler` initial send) go through `Dashboard.probeView()`. The two broken `renderPatch` call sites are fixed. The overstated "doubles steady-state traffic" godoc is corrected.                                                                                                                                                                                                  | dashboard: `dashboard.go`, `handlers.go`, `pusher.go`, `sourcestatus_test.go`, `status_bench_test.go`                                  | `go vet ./...` clean; `TestProbeView_OneReadPerRender` + `TestProbeView_LegacyProbeKeepsTwoReads` (`probeview_test.go`) green                                 |
+| 5  | Per-source-card collapse: `checkGroup.Collapsed`, `applyCollapsePolicy` applies the threshold per card in `GroupBySource` (page-level fields stay unset there), problem cards never collapse, small pass cards stay open.                                                                                                                                                                                                                                                                                          | dashboard: `status.go`, `view.templ`                                                                                                   | `TestApplyCollapsePolicy_SourceModeCollapsesPerCard`, `TestCollapse_SourceModeCollapsesEachLargePassCard` green                                               |
+| 6  | Per-card collapse persistence: `storageKey(data, group)` keys each source card as `health-source-<title>-collapsed`; `storageSlug` is injective (letters/digits/hyphen pass through, every other UTF-8 byte is percent-encoded, case preserved); keys derive from the post-anonymization title so public mode stays generic; the page script is key-agnostic (one loop over every `details[data-collapsible]`). The two tests that pinned the old "source mode never collapses, never persists" rule are replaced. | dashboard: `view.templ`, `page_scripts.templ`, `grouping_test.go`                                                                      | `TestStorageKey_SourceModeKeysPerCard`, `TestStorageSlug_IsInjective` green; severity-mode browser test `TestBrowser_CollapsePersistInteract` still green     |
+| 7  | Brand-mark `<img>` carries intrinsic `width="36" height="36"`. Without it the SVG rendered 512px wide in the browser harness and the 375px layout overflowed.                                                                                                                                                                                                                                                                                                                                                      | dashboard: `view.templ`                                                                                                                | `TestBrowser_MobileViewport` 3/3 passes (was a deterministic failure)                                                                                         |
+| 8  | Seven golden files regenerated so they match `view.templ` (they were stale from the uncommitted 2026-11-29 brand-mark work).                                                                                                                                                                                                                                                                                                                                                                                       | dashboard: `testdata/golden/*.html`                                                                                                    | `go test -run TestGoldenRender` green; CI Test job green                                                                                                      |
+| 9  | NixOS module options `metrics` (off), `pushInterval` (`2s`), `sseDrain` (off), `timeout` (`5s`), `clientTlsCa`, `httpProxy`, mapped onto the hub's `HEALTH_HUB_*` variables; README module paragraph corrected (it still claimed LoadCredentials).                                                                                                                                                                                                                                                                 | dashboard: `nix/nixos-module.nix`, `README.md`                                                                                         | evaluated through a full `lib.nixosSystem`: default config emits `ADDR`, `REMOTES`, `TREND`, `PUSH_INTERVAL=2s`, `TIMEOUT=5s`; explicit config emits all nine |
+| 10 | Docs: dashboard CHANGELOG (4 entries), AGENTS.md (3 new bullets + 2 gotchas), DOMAIN_LANGUAGE.md (collapse + persistence terms), FEATURES.md test count (394 functions / 54 files), correction banner on the previous status report; go-health AGENTS.md (ReadView bullet + live-mode note, kept under the 220-line cap).                                                                                                                                                                                          | both repos                                                                                                                             | go-health `docs-check` OK; dashboard CI Hygiene job green                                                                                                     |
+| 11 | Quote-agnostic pill assertion: `nix fmt` (templ-fmt) rewrote the inline script's single quotes to double quotes, which turned `TestConnectionPill_MarkupAndStates` red; it now matches `["']…["']`.                                                                                                                                                                                                                                                                                                                | dashboard: `collapse_test.go`                                                                                                          | test green; CI green                                                                                                                                          |
 
 Dashboard final-tree verification of record: the CI push run on `cf56186`
 passed every job (Build, Vulnerability Scan, Nix build, Test with race
@@ -170,72 +170,72 @@ full run.
 ## e) WHAT WE SHOULD IMPROVE
 
 1. **The daemon pushes red.** It commits and pushes without compiling. A
-  one-line guard (`go vet ./...` must pass, else do not push) would have
-  prevented three red windows across the two legs. Highest leverage item on
-  this list because it protects every future session.
+   one-line guard (`go vet ./...` must pass, else do not push) would have
+   prevented three red windows across the two legs. Highest leverage item on
+   this list because it protects every future session.
 2. **A release train for go-health.** `ReadView` is finished, documented and
-  benchmarked in go-health and unusable by its only consumer. The dashboard
-  cannot pin what was never tagged.
+   benchmarked in go-health and unusable by its only consumer. The dashboard
+   cannot pin what was never tagged.
 3. **go-health CI has been red for six days and nobody noticed.** Whatever
-  alerting exists did not reach a human. The "Master Red Alert" schedule
-  exists for the dashboard; go-health evidently needs the same.
+   alerting exists did not reach a human. The "Master Red Alert" schedule
+   exists for the dashboard; go-health evidently needs the same.
 4. **Metrics behind OIDC are unscrapable (noticed, NOT verified).** The hub's
-  package doc says that with OIDC on, "every dashboard-owned surface (HTML,
-  SSE, favicon, metrics, trend, export) requires a session". A Prometheus
-  scraper has no session cookie, so enabling `metrics` on an authenticated
-  hub would yield 401s. This needs a design decision (bearer-token scraper
-  auth, or a loopback-only exemption) BEFORE anyone flips the new module
-  option on an OIDC hub.
+   package doc says that with OIDC on, "every dashboard-owned surface (HTML,
+   SSE, favicon, metrics, trend, export) requires a session". A Prometheus
+   scraper has no session cookie, so enabling `metrics` on an authenticated
+   hub would yield 401s. This needs a design decision (bearer-token scraper
+   auth, or a loopback-only exemption) BEFORE anyone flips the new module
+   option on an OIDC hub.
 5. **A silent browser-suite skip reads as a pass.** When the Chromium network
-  preflight fails once, the whole browser suite self-skips and `go test`
-  prints a plain `ok`. It happened to me mid-session: a debug test printed
-  `ok 12.3s` while it had actually skipped. A loud skip counter would have
-  saved a wrong conclusion.
+   preflight fails once, the whole browser suite self-skips and `go test`
+   prints a plain `ok`. It happened to me mid-session: a debug test printed
+   `ok 12.3s` while it had actually skipped. A loud skip counter would have
+   saved a wrong conclusion.
 6. **Wall-clock tests under load.** The webhook bound test failed in two of
-  three loaded full runs this leg. The flake margin doctrine in AGENTS.md
-  exists; this test does not follow it yet (if my hypothesis holds).
+   three loaded full runs this leg. The flake margin doctrine in AGENTS.md
+   exists; this test does not follow it yet (if my hypothesis holds).
 7. **Default `pushInterval` of 2s on a LAN hub** is ~300 requests/minute
-  across 10 remotes for a page a few humans open. Raising it is a one-line
-  SystemNix change with the new module option; it is an owner preference.
+   across 10 remotes for a page a few humans open. Raising it is a one-line
+   SystemNix change with the new module option; it is an owner preference.
 8. **Stale runbooks drift silently.** SystemNix's health-dashboard runbook
-  says seven remotes; the live hub federates ten.
+   says seven remotes; the live hub federates ten.
 
 ## f) NEXT (ordered by leverage; "gate" marks what blocks it)
 
-| # | Task | Repo | Effort | Gate |
-| - | ---- | ---- | ------ | ---- |
-| 1 | Fix the 6 lint findings in `example_migration_test.go` (sentinel error, drop the unused nolint, wsl whitespace) so go-health CI is green | go-health | 10 min | belongs to the other session; confirm first |
-| 2 | Add a "do not push when `go vet ./...` fails" guard to the auto-commit daemon | daemon config | 30 min | owner (it is fleet tooling) |
-| 3 | Bring go-health "Master Red Alert" parity with the dashboard | go-health | 15 min | owner |
-| 4 | Cut the go-health release carrying `ReadView` + the live-mode doc fix | go-health | 30 min | **Q1** |
-| 5 | Bump the dashboard pin to that release; keep the real tree replace-free; re-run the fetch-count test against the real `federation.Prober` instead of the fake | dashboard | 20 min | after 4 |
-| 6 | Re-measure `BenchmarkMergedReadAndStatuses` (`both` vs `read_view`) and correct the addendum if the numbers moved | go-health | 15 min | none |
-| 7 | Decide metrics-behind-OIDC (scraper token vs loopback exemption), then implement | dashboard | 2-4 h | **Q3** |
-| 8 | Decide `metrics` and `pushInterval` for the deployed hub and apply in SystemNix | SystemNix | 15 min | **Q3**, after 7 if OIDC is on |
-| 9 | Redeploy the hub from `cf56186` and re-audit `health.home.lan` (collapse behavior, 404s, version stamp) | SystemNix | 30 min | after 8 |
-| 10 | Fix SystemNix runbook "SEVEN remotes" → the real inventory | SystemNix | 5 min | none |
-| 11 | Browser test: per-key collapse persistence with several source cards | dashboard | 45 min | none |
-| 12 | Prove or refute the webhook-flake hypothesis with a targeted experiment; keep or revert my retry loop accordingly | dashboard | 30 min | none |
-| 13 | Dashboard README: document `ViewReader` (capability, fallback, one-read contract) | dashboard | 20 min | none |
-| 14 | Dashboard FEATURES.md: rows for `ViewReader`, per-source collapse, the NixOS options | dashboard | 15 min | none |
-| 15 | Dashboard TODO_LIST.md: harvest items 5, 11, 16, 17 of this table | dashboard | 15 min | none |
-| 16 | Single-flight `fetchAll` (coalesce overlapping readers, zero retention) with a design note | go-health | 3 h | design decision |
-| 17 | `Prober.HealthCheck` on the federation probe | go-health | 1 h | none |
-| 18 | `WithClient(nil)` validation at construction | go-health | 20 min | none |
-| 19 | `StartupHandler` fast-path ordering | go-health | 1 h | none |
-| 20 | Root-cause the oversized-body class in federation | go-health | 2 h | none |
-| 21 | Fix the 12 stale `probe.go` file attributions in go-health FEATURES | go-health | 20 min | none |
-| 22 | `git rm sort` (the stray file noted in the previous report) | go-health | 5 min | confirm what it is first |
-| 23 | Local `nix run .#gates` + `-race` + fuzz seeds on go-health HEAD | go-health | 40 min | after 1 |
-| 24 | Loud skip line when the browser suite self-skips ("browser suite SKIPPED") | dashboard | 30 min | none |
-| 25 | Convert `cv/database` + `cv/graphrag` to `health.Off` if intentional | cv | 30 min | **Q2** |
-| 26 | The four real warn rows on the hub (`indexer-web/projection-lag` 16h30m, `tq/dlq` 538, `tq/projection` 29918 behind, `tq/workers` no heartbeat 10m) | tq, indexer-web | unknown | not investigated; owner's call |
-| 27 | go-taskqueue row 45 part (b): pass-detail channel for green rows | go-health + tq | 3 h | design decision |
-| 28 | Confirm live mode's contract with the owner and close the "defect" framing for good | go-health | 5 min | **Q2** |
-| 29 | Dashboard: unit pin that `nix fmt` output equals committed `*_templ.go` is already CI-enforced; add the same for the daemon window | dashboard | 1 h | overlaps 2 |
-| 30 | Investigate the failing pull_request CI run on `d80ca27` | dashboard | 15 min | not mine; may be a bot PR |
-| 31 | Write the templ-components deep-dive report the 2026-12-02 05:19 status says was never written | dashboard | 2 h | unrelated to this session |
-| 32 | Re-run `bash scripts/pre-push-checks.sh` locally until it prints OK | dashboard | 10 min | none |
+| #  | Task                                                                                                                                                          | Repo            | Effort  | Gate                                        |
+| -- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ------- | ------------------------------------------- |
+| 1  | Fix the 6 lint findings in `example_migration_test.go` (sentinel error, drop the unused nolint, wsl whitespace) so go-health CI is green                      | go-health       | 10 min  | belongs to the other session; confirm first |
+| 2  | Add a "do not push when `go vet ./...` fails" guard to the auto-commit daemon                                                                                 | daemon config   | 30 min  | owner (it is fleet tooling)                 |
+| 3  | Bring go-health "Master Red Alert" parity with the dashboard                                                                                                  | go-health       | 15 min  | owner                                       |
+| 4  | Cut the go-health release carrying `ReadView` + the live-mode doc fix                                                                                         | go-health       | 30 min  | **Q1**                                      |
+| 5  | Bump the dashboard pin to that release; keep the real tree replace-free; re-run the fetch-count test against the real `federation.Prober` instead of the fake | dashboard       | 20 min  | after 4                                     |
+| 6  | Re-measure `BenchmarkMergedReadAndStatuses` (`both` vs `read_view`) and correct the addendum if the numbers moved                                             | go-health       | 15 min  | none                                        |
+| 7  | Decide metrics-behind-OIDC (scraper token vs loopback exemption), then implement                                                                              | dashboard       | 2-4 h   | **Q3**                                      |
+| 8  | Decide `metrics` and `pushInterval` for the deployed hub and apply in SystemNix                                                                               | SystemNix       | 15 min  | **Q3**, after 7 if OIDC is on               |
+| 9  | Redeploy the hub from `cf56186` and re-audit `health.home.lan` (collapse behavior, 404s, version stamp)                                                       | SystemNix       | 30 min  | after 8                                     |
+| 10 | Fix SystemNix runbook "SEVEN remotes" → the real inventory                                                                                                    | SystemNix       | 5 min   | none                                        |
+| 11 | Browser test: per-key collapse persistence with several source cards                                                                                          | dashboard       | 45 min  | none                                        |
+| 12 | Prove or refute the webhook-flake hypothesis with a targeted experiment; keep or revert my retry loop accordingly                                             | dashboard       | 30 min  | none                                        |
+| 13 | Dashboard README: document `ViewReader` (capability, fallback, one-read contract)                                                                             | dashboard       | 20 min  | none                                        |
+| 14 | Dashboard FEATURES.md: rows for `ViewReader`, per-source collapse, the NixOS options                                                                          | dashboard       | 15 min  | none                                        |
+| 15 | Dashboard TODO_LIST.md: harvest items 5, 11, 16, 17 of this table                                                                                             | dashboard       | 15 min  | none                                        |
+| 16 | Single-flight `fetchAll` (coalesce overlapping readers, zero retention) with a design note                                                                    | go-health       | 3 h     | design decision                             |
+| 17 | `Prober.HealthCheck` on the federation probe                                                                                                                  | go-health       | 1 h     | none                                        |
+| 18 | `WithClient(nil)` validation at construction                                                                                                                  | go-health       | 20 min  | none                                        |
+| 19 | `StartupHandler` fast-path ordering                                                                                                                           | go-health       | 1 h     | none                                        |
+| 20 | Root-cause the oversized-body class in federation                                                                                                             | go-health       | 2 h     | none                                        |
+| 21 | Fix the 12 stale `probe.go` file attributions in go-health FEATURES                                                                                           | go-health       | 20 min  | none                                        |
+| 22 | `git rm sort` (the stray file noted in the previous report)                                                                                                   | go-health       | 5 min   | confirm what it is first                    |
+| 23 | Local `nix run .#gates` + `-race` + fuzz seeds on go-health HEAD                                                                                              | go-health       | 40 min  | after 1                                     |
+| 24 | Loud skip line when the browser suite self-skips ("browser suite SKIPPED")                                                                                    | dashboard       | 30 min  | none                                        |
+| 25 | Convert `cv/database` + `cv/graphrag` to `health.Off` if intentional                                                                                          | cv              | 30 min  | **Q2**                                      |
+| 26 | The four real warn rows on the hub (`indexer-web/projection-lag` 16h30m, `tq/dlq` 538, `tq/projection` 29918 behind, `tq/workers` no heartbeat 10m)           | tq, indexer-web | unknown | not investigated; owner's call              |
+| 27 | go-taskqueue row 45 part (b): pass-detail channel for green rows                                                                                              | go-health + tq  | 3 h     | design decision                             |
+| 28 | Confirm live mode's contract with the owner and close the "defect" framing for good                                                                           | go-health       | 5 min   | **Q2**                                      |
+| 29 | Dashboard: unit pin that `nix fmt` output equals committed `*_templ.go` is already CI-enforced; add the same for the daemon window                            | dashboard       | 1 h     | overlaps 2                                  |
+| 30 | Investigate the failing pull_request CI run on `d80ca27`                                                                                                      | dashboard       | 15 min  | not mine; may be a bot PR                   |
+| 31 | Write the templ-components deep-dive report the 2026-12-02 05:19 status says was never written                                                                | dashboard       | 2 h     | unrelated to this session                   |
+| 32 | Re-run `bash scripts/pre-push-checks.sh` locally until it prints OK                                                                                           | dashboard       | 10 min  | none                                        |
 
 ## g) Questions I can NOT answer myself
 
