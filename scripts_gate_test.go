@@ -68,10 +68,8 @@ func openTempDir(t *testing.T, foreign string) string {
 			continue
 		}
 
-		dir, err := os.MkdirTemp(
-			base,
-			"gate-reachability-*",
-		) //nolint:usetesting // t.TempDir ignores the base dir
+		//nolint:usetesting // t.TempDir ignores the base dir
+		dir, err := os.MkdirTemp(base, "gate-reachability-*")
 		if err != nil {
 			t.Fatalf("MkdirTemp under %s: %v", base, err)
 		}
