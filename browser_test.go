@@ -47,6 +47,18 @@ type chromePreflight struct {
 // chromeNetworkPreflight is the process-wide preflight verdict.
 var chromeNetworkPreflight = &chromePreflight{}
 
+// browserSkipVerdictOnce keeps the suite-level skip line to one per binary.
+var browserSkipVerdictOnce sync.Once
+
+// browserSkipVerdict prints the loud suite verdict, at most once per test
+// binary: per-test SKIP lines scroll by quietly, and a green run then says
+// nothing about whether the browser tests executed at all.
+func browserSkipVerdict(reason string) {
+	browserSkipVerdictOnce.Do(func() {
+		fmt.Fprintf(os.Stderr, ">>> browser suite: SELF-SKIPPED (%s)\n", reason)
+	})
+}
+
 // check runs the probe once and returns the cached verdict.
 func (p *chromePreflight) check(chromePath string) error {
 	p.once.Do(func() { p.err = probeChromeNetwork(chromePath) })
@@ -69,6 +81,7 @@ func usableChrome(t *testing.T) string {
 	chromePath := locateChrome(t)
 
 	if err := chromeNetworkPreflight.check(chromePath); err != nil {
+		browserSkipVerdict("this host's Chromium cannot complete an HTTP load")
 		t.Skipf(
 			"this host's Chromium cannot complete an HTTP load (%v); set GO_HEALTH_DASHBOARD_CHROME to a working browser or run browser tests on a healthy host",
 			err,
@@ -97,6 +110,7 @@ func locateChrome(t *testing.T) string {
 		}
 	}
 
+	browserSkipVerdict("no Chrome/Chromium binary found")
 	t.Skip(
 		"no Chrome/Chromium binary found; set GO_HEALTH_DASHBOARD_CHROME to enable browser tests",
 	)

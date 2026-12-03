@@ -15,7 +15,8 @@ import (
 func gateReachability(t *testing.T, path string, uid ...string) string {
 	t.Helper()
 
-	args := []string{"scripts/go-tooling-gate.sh", "reachability", path}
+	args := make([]string, 0, 3+len(uid))
+	args = append(args, "scripts/go-tooling-gate.sh", "reachability", path)
 	args = append(args, uid...)
 
 	out, err := exec.Command("bash", args...).CombinedOutput()
@@ -67,7 +68,10 @@ func openTempDir(t *testing.T, foreign string) string {
 			continue
 		}
 
-		dir, err := os.MkdirTemp(base, "gate-reachability-*")
+		dir, err := os.MkdirTemp(
+			base,
+			"gate-reachability-*",
+		) //nolint:usetesting // t.TempDir ignores the base dir
 		if err != nil {
 			t.Fatalf("MkdirTemp under %s: %v", base, err)
 		}
@@ -92,7 +96,7 @@ func TestGoToolingGate_TreeReachability(t *testing.T) {
 	}
 
 	foreign, _ := neighborUIDs(t)
-	me := strconv.Itoa(os.Getuid())
+	ownUID := strconv.Itoa(os.Getuid())
 	openDir := openTempDir(t, foreign)
 	if err := os.Chmod(openDir, 0o755); err != nil {
 		t.Fatalf("chmod: %v", err)
@@ -127,7 +131,7 @@ func TestGoToolingGate_TreeReachability(t *testing.T) {
 		{
 			name: "closed dir is open for its owner",
 			path: closedChild,
-			uid:  []string{me},
+			uid:  []string{ownUID},
 			want: "open",
 		},
 		{name: "world-searchable dir is open", path: openDir, uid: []string{foreign}, want: "open"},
