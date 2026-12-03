@@ -238,8 +238,8 @@ func TestWebhook_BoundedInFlightVsSlowReceiver(t *testing.T) {
 		releaseLast  = make(chan struct{})
 		generation   atomic.Int64
 		inHandler    atomic.Int64
-		peak      atomic.Int64
-		handled   atomic.Int64
+		peak         atomic.Int64
+		handled      atomic.Int64
 	)
 
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

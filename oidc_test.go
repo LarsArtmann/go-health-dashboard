@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	health "github.com/larsartmann/go-health"
 )
 
 // stubIssuer is a minimal OIDC issuer for the middleware tests: one RSA
@@ -735,5 +737,98 @@ func TestOIDC_UserinfoFallbackCarriesProfileClaims(t *testing.T) {
 
 	if !login.validSession(session.Value) {
 		t.Fatal("the fallback dance never granted a session")
+	}
+}
+
+// --- metrics behind the session gate --------------------------------------
+
+// oidcMetricsProbe is the smallest Prober: metrics only read the cached
+// response, and nothing in this test starts the dashboard.
+type oidcMetricsProbe struct{}
+
+func (oidcMetricsProbe) CachedResponse() health.Response {
+	return health.Response{Status: health.StatusPass, Checks: map[string]health.Check{}}
+}
+
+func (oidcMetricsProbe) RefreshInterval() time.Duration { return time.Second }
+
+func (oidcMetricsProbe) LivenessHandler() http.HandlerFunc { return noopHandler }
+
+func (oidcMetricsProbe) ReadinessHandler() http.HandlerFunc { return noopHandler }
+
+func (oidcMetricsProbe) StartupHandler() http.HandlerFunc { return noopHandler }
+
+var noopHandler = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
+
+// TestOIDC_MetricsRequireSession pins that /health/metrics, a
+// dashboard-owned route, sits behind the OIDC session gate: an anonymous
+// scrape gets the 307 (the 401 document when it negotiates JSON) and a
+// session gets the exposition.
+func TestOIDC_MetricsRequireSession(t *testing.T) {
+	t.Parallel()
+
+	stub := newStubIssuer(t)
+	login, handler := newTestMiddleware(t, stub)
+	session := driveLogin(t, login, handler, stub)
+
+	cfg := OIDCConfig{
+		Issuer:        stub.server.URL,
+		ClientID:      "health",
+		ClientSecret:  "stub-client-secret",
+		RedirectURL:   "https://health.example.test/oidc/callback",
+		SessionSecret: []byte("0123456789abcdef0123456789abcdef"),
+	}
+
+	dash := New(
+		oidcMetricsProbe{},
+		WithOIDC(cfg),
+		WithMetrics(true),
+	)
+
+	mux := http.NewServeMux()
+	dash.RegisterRoutes(mux)
+
+	scrape := func(cookie *http.Cookie, accept string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodGet, DefaultRoutes().Metrics, nil)
+		if accept != "" {
+			request.Header.Set("Accept", accept)
+		}
+		if cookie != nil {
+			request.AddCookie(cookie)
+		}
+
+		recorder := httptest.NewRecorder()
+		mux.ServeHTTP(recorder, request)
+
+		return recorder
+	}
+
+	if got := scrape(nil, "").Code; got != http.StatusTemporaryRedirect {
+		t.Errorf("anonymous scrape answered %d, want 307 to the login", got)
+	}
+
+	denied := scrape(nil, "application/json")
+	if denied.Code != http.StatusUnauthorized {
+		t.Errorf("anonymous JSON scrape answered %d, want 401", denied.Code)
+	}
+
+	if !strings.Contains(denied.Body.String(), "unauthenticated") {
+		t.Errorf("401 body = %q", denied.Body.String())
+	}
+
+	granted := scrape(session, "")
+	if granted.Code != http.StatusOK {
+		t.Fatalf("authenticated scrape answered %d, want 200", granted.Code)
+	}
+
+	if ct := granted.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+		t.Errorf("authenticated scrape Content-Type = %q", ct)
+	}
+
+	if !strings.Contains(granted.Body.String(), "dashboard_health_") {
+		t.Errorf(
+			"authenticated scrape body carries no dashboard metric:\n%s",
+			granted.Body.String(),
+		)
 	}
 }
