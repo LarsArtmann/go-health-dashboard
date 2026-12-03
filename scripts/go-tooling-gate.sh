@@ -77,21 +77,25 @@ component_admits() {
 			return 0
 		fi
 	fi
-	named_acl_entry_executes "$component"
+	named_acl_entry_executes "$component" "$uid"
 }
 
 named_acl_entry_executes() {
-	local line entry name permissions effective acl
-	acl=$("$getfacl" -c -p "$1" 2>/dev/null) || return 0
+	local line entry kind name permissions effective acl
+	acl=$("$getfacl" -n -c -p "$1" 2>/dev/null) || return 0
 	while IFS= read -r line; do
 		entry=${line%%$'\t'*}
-		case "$entry" in
-		user:* | group:*) ;;
+		kind=${entry%%:*}
+		case "$kind" in
+		user | group) ;;
 		*) continue ;;
 		esac
 		name=${entry#*:}
 		name=${name%%:*}
 		if [ -z "$name" ]; then
+			continue
+		fi
+		if [ "$kind" = "user" ] && [ -n "${2:-}" ] && [ "$name" != "$2" ]; then
 			continue
 		fi
 		permissions=${entry##*:}
