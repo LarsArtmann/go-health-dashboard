@@ -300,33 +300,26 @@ func TestWebhook_BoundedInFlightVsSlowReceiver(t *testing.T) {
 		t.Fatalf("stuck receiver handled %d deliveries, bound is %d", got, webhookMaxInFlight)
 	}
 
-	// Release the receiver and let the bounded set drain.
+	// Release the receiver and let the bounded set drain. The slot is the
+	// gate's own state, so the drain is awaited on it: the handler counter
+	// already reads zero while the last deliveries are still returning.
 	close(release)
-
-	waitFor(t, webhookTimeout, func() bool { return inHandler.Load() == 0 })
-
-	// The bound must recover: a fresh transition after the drain reaches
-	// the receiver (entry-side counter — handled only ticks on return, so
-	// waiting on it here would deadlock against the release below).
 	release = make(chan struct{})
 
-	// The last drained handler releases its in-flight slot a hair AFTER it
-	// leaves the handler (the counter decrements on exit, the slot on
-	// return), so the very first post-drain transition can still meet a
-	// full gate and be dropped at it, by design. Fire fresh distinct
-	// transitions until one is admitted.
-	for attempt := range 40 {
-		notifier.fireOnChange(health.Response{
-			Status: health.StatusFail,
-			Checks: map[string]health.Check{
-				fmt.Sprintf("svc/post-drain-%d", attempt): {Status: health.StatusFail},
-			},
-		})
+	waitFor(t, webhookTimeout, func() bool { return notifier.inFlight.Load() == 0 })
 
-		if waitForCond(3*time.Second, func() bool { return inHandler.Load() >= 1 }) {
-			break
-		}
-	}
+	// The bound must recover: exactly one fresh transition after the drain
+	// reaches the receiver (entry-side counter — handled only ticks on
+	// return, so waiting on it here would deadlock against the release
+	// below).
+	notifier.fireOnChange(health.Response{
+		Status: health.StatusFail,
+		Checks: map[string]health.Check{
+			"svc/post-drain": {Status: health.StatusFail},
+		},
+	})
+
+	waitFor(t, 3*time.Second, func() bool { return inHandler.Load() >= 1 })
 
 	if got := inHandler.Load(); got < 1 {
 		t.Fatalf("no post-drain delivery reached the receiver, bound is %d", webhookMaxInFlight)
@@ -335,18 +328,6 @@ func TestWebhook_BoundedInFlightVsSlowReceiver(t *testing.T) {
 	close(release)
 
 	waitFor(t, webhookTimeout, func() bool { return inHandler.Load() == 0 })
-}
-
-// waitForCond polls cond until it holds or the deadline expires and
-// reports which happened, without failing the test.
-func waitForCond(timeout time.Duration, cond func() bool) bool {
-	deadline := time.Now().Add(timeout)
-
-	for !cond() && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
-
-	return cond()
 }
 
 // waitFor polls cond until it holds or the deadline expires, failing the
