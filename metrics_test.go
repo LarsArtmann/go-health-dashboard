@@ -648,13 +648,17 @@ func waitForMetricsLine(t *testing.T, s *probeSetup, want string) string {
 func TestMetrics_RateLimitFamily(t *testing.T) {
 	t.Parallel()
 
-	s := setupDashboard(t, dashboard.WithMetrics(true), dashboard.WithRateLimit(2, time.Second))
+	s := setupDashboard(t, dashboard.WithMetrics(true), dashboard.WithRateLimit(2, 10*time.Second))
 	defer s.cleanup()
 
-	// Burn the two-token budget; the third hit is rejected. The metrics
-	// scrape itself is rate-limited like any dashboard-owned route, so
-	// wait out the proven refill margin (the same 1.3s budget
-	// TestRateLimit_RefillsOverTime uses) before scraping.
+	// Burn the two-token budget; the third hit is rejected. The bucket
+	// refills FRACTIONALLY (max/window tokens per second), so a short window
+	// lets an ordinary scheduling gap refill a token under host load
+	// (2026-12-03: load 205, a >=0.5s gap at 2/s turned the third hit into a
+	// 200). The 10s window makes that gap 5s while keeping the budget at two.
+	// The metrics scrape itself is rate-limited like any dashboard-owned
+	// route, so wait out the refill (one token = window/max = 5s, plus
+	// margin) before scraping.
 	doRequest(t, s.mux, "/health")
 	doRequest(t, s.mux, "/health")
 
@@ -667,7 +671,7 @@ func TestMetrics_RateLimitFamily(t *testing.T) {
 		t.Fatal("429 response missing Retry-After")
 	}
 
-	time.Sleep(1300 * time.Millisecond)
+	time.Sleep(5500 * time.Millisecond)
 
 	body := doRequest(t, s.mux, "/health/metrics").Body.String()
 
