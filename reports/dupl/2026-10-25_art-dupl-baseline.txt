@@ -1,0 +1,81 @@
+# art-dupl accepted-clone baseline — go-health-dashboard (2026-10-25)
+#
+# Gate (scripts/pre-push-checks.sh check 9):
+#   art-dupl --type-aware --sort total-tokens -t 5 --ignore-tests .
+#   must show exactly 1 clone group. Drift = extract the new duplication or
+#   update this baseline DELIBERATELY (with rationale) in the same change.
+#
+# Full-suite calibration (all 53 groups incl. test scaffolding) appended below.
+# Test-file scaffolding (t.Parallel/defer s.cleanup()/mux setups) is a documented
+# non-fix: per-test isolation preferred (AGENTS.md 'Detect-only advisories').
+
+## Accepted production group (1 of 1)
+
+status.go:22 (mapStatusToBadge) vs view.templ:630 (timelineBadgeType) — both
+annotate 'display.BadgeType' (2-token type shape). ACCEPTED: different business
+rules (live status mapping vs timeline transition semantics: Degraded/warn,
+recovery/success, off/neutral); the only shared thing is the return type.
+Extraction would merge two independent mappings behind a flag parameter.
+
+## Raw production scan
+
+    📖 Parsing files and building analysis tree...
+    22 files discovered
+🔍 Type-aware mode: loading type information for 20 Go files...
+ ✅
+found 2 clones:
+  status.go:22-22  | display.BadgeType
+  view.templ:630-630  | display.BadgeType
+
+Found total 1 clone groups. [art-dupl 0.9.0-1b165cd]
+
+## Raw full-suite calibration (-t 5 --show-suppressed, 53 groups)
+
+  fuzz_test.go:155-155  | func unescapeLabelValue(v string) string
+  fuzz_test.go:289-289  | func validUTF8(s string) string
+  metrics_test.go:382-382  | func stripVaryingMetrics(body string) string
+  view.templ:672-672  | func versionOrUnknown(v string) string
+found 2 clones:
+  evidence_test.go:114-114  | func intToName(i int) string
+  view.templ:413-413  | func pluralS(count int) string
+found 2 clones:
+  status.go:22-22  | display.BadgeType
+  view.templ:630-630  | display.BadgeType
+
+Found total 53 clone groups. [art-dupl 0.9.0-1b165cd]
+
+## 2026-11-12 migration note
+
+The accepted pair above (mapStatusToBadge vs timelineBadgeType) no longer
+REGISTERS under the current art-dupl `dev` build: detection still works
+(full-suite calibration reproduces the same 53 groups), but the scan's
+output policy grew filtering ("0 shown", suppression not absence) that
+broke the gate's shown-group parser. Gate 9 migrated to the tool's native
+CI mode: reports/dupl/baseline.art-dupl.json (hash baseline, recorded with
+--type-aware --exclude-pattern "*_test.go", 0 production groups — the
+accepted pair is no longer detected, and the .txt rationale above stays as
+history). Mutation-checked 2026-11-12: a synthetic 16-line duplicate pair
+fails `art-dupl check` (exit 2, "1 new clone group(s)"); the clean tree
+exits 0. The old text record remains the rationale ledger.
+
+2026-11-12 (gate-fix): the native-baseline migration in the v0.13.3 train
+recorded an EMPTY baseline (`entries: []`), so the accepted pair itself
+tripped `check` (art-dupl exits 2 on "new" clones) — and the gate's
+`run_tool` invocation died on set -e before printing the findings. Fixed
+both: the gate captures the exit code (`|| dupl_rc=$?`) so findings print,
+and the baseline was re-recorded with the one accepted group (hash
+431a125136df2408, view.templ/status.go display.BadgeType annotation pair —
+the same deliberate duplication as before, different business rules, same
+return type).
+
+2026-12-04 (gate-fix): the host art-dupl binary moved to
+v0.9.1-0.20261017225421 and now reports 1-token "clones" (a lone
+`display.BadgeType` annotation at status.go:22 vs view.templ:723; the
+signatures `storageSlug` vs `versionOrUnknown` at view.templ:51/765, which
+have different bodies) as NEW groups outside the baseline, so gate 9 exited
+2 on an unchanged tree. The gate now passes `--min-tokens 3`: the floor
+drops the structural false positives, and the baseline file is unchanged.
+Mutation-checked 2026-12-04: a synthetic pair of 21-line twins still exits
+2 under `--min-tokens 3`; the clean tree exits 0. If a future binary bumps
+these into real groups again, extract the duplication rather than lowering
+the floor.
