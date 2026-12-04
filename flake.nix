@@ -168,7 +168,7 @@
                 "-X github.com/larsartmann/go-health-dashboard/pkg/version.injected=${self.shortRev or "dev"}"
               ];
 
-              vendorHash = "sha256-7eXwlsmjpOdPBPFy1QmHsn162XHms9n2RV1m5K6IrYk=";
+              vendorHash = "sha256-1qPdqCUpQIDVEi8PHmqvkWL3jVsm1YVsVhOzMLpOgeo=";
 
               # Brand asset pass-through for deployments: SystemNix's
               # PapDashboard tile pack copies
