@@ -201,13 +201,17 @@ fi
 # because per-test isolation is the documented non-fix — gating it would
 # fight the policy. New production clones must be extracted or the
 # baseline re-recorded deliberately, with rationale, in the same change.
-if command -v art-dupl >/dev/null 2>&1; then
+# --min-tokens 3 (2026-12-04): the host binary (v0.9.1-0.20261017) reports
+# 1-token "clones" (a lone `display.BadgeType` annotation, a bare function
+# signature) as groups outside the baseline, which reddened the gate on an
+# unchanged tree. Those are not duplication; the floor filters them while a
+# synthetic 21-line twin pair still fails (mutation-checked).if command -v art-dupl >/dev/null 2>&1; then
 	dupl_out=$(mktemp)
 	dupl_rc=0
 	# run_tool may legitimately fail here (art-dupl exits 2 on new clones
 	# — that IS the finding); capture the code instead of letting set -e
 	# abort before the findings are even printed.
-	run_tool env GOEXPERIMENT=jsonv2 art-dupl check --type-aware --exclude-pattern "*_test.go" --baseline-path reports/dupl/baseline.art-dupl.json . >"$dupl_out" 2>&1 || dupl_rc=$?
+	run_tool env GOEXPERIMENT=jsonv2 art-dupl check --type-aware --exclude-pattern "*_test.go" --min-tokens 3 --baseline-path reports/dupl/baseline.art-dupl.json . >"$dupl_out" 2>&1 || dupl_rc=$?
 	cat "$dupl_out"
 	rm -f "$dupl_out"
 	if [ "$dupl_rc" -ne 0 ]; then

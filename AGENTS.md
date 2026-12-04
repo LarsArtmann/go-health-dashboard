@@ -488,7 +488,7 @@ formatted after generation).
   additions or API churn. Full resolution state: `docs/gotchas.md`.
 - **art-dupl clone baseline is a pinned pre-push gate (2026-10-25; MIGRATED
   2026-11-12 to the tool's native baseline/check CI mode)** — check 9 runs
-  `art-dupl check --type-aware --exclude-pattern "*_test.go"
+  `art-dupl check --type-aware --exclude-pattern "*_test.go" --min-tokens 3
   --baseline-path reports/dupl/baseline.art-dupl.json .` and fails on any
   clone whose hash is NOT in the recorded baseline (0 production groups
   recorded: the once-accepted `mapStatusToBadge`/`timelineBadgeType`
