@@ -12,15 +12,11 @@ import (
 )
 
 // countingViewProber is a Prober fake that implements BOTH capability
-// interfaces and counts every read: the shape of go-health's federation
-// Prober once it ships ReadView. For a federated probe each CachedResponse
-// or SourceStatuses call is one HTTP fetch per remote, so the counters are
-// the fetch bill a render hands to the remotes.
-// countingViewProber is a Prober fake that implements BOTH capability
-// interfaces and counts every read: the shape of go-health's federation
-// Prober once it ships ReadView. For a federated probe each CachedResponse
-// or SourceStatuses call is one HTTP fetch per remote, so the counters are
-// the fetch bill a render hands to the remotes.
+// interfaces and counts every read, the shape of go-health's federation
+// Prober (the real type is pinned in probeview_federation_test.go). For a
+// federated probe each CachedResponse or SourceStatuses call is one HTTP
+// fetch per remote, so the counters are the fetch bill a render hands to
+// the remotes.
 type countingViewProber struct {
 	handlerProber
 

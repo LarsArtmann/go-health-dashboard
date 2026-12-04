@@ -20,13 +20,19 @@ forgetting.
 - **One probe read per render (`ViewReader`, 2026-12-02)** — probes that
   implement the optional `ReadView() (health.Response,
   map[string]health.Status)` capability (go-health's federation `Prober`
-  once it ships it) are read exactly once per render on both render paths
+  since v0.11.0) are read exactly once per render on both render paths
   (initial HTML and SSE patches). Before, a federated hub paid two full
   fetch passes per render (one HTTP GET per remote each) and could mix two
   instants: rows from pass one, card verdicts from pass two. Probes
   without the capability keep the two-read path, so nothing changes for
   consumers on older go-health releases. Pinned by
-  `TestProbeView_OneReadPerRender` / `TestProbeView_LegacyProbeKeepsTwoReads`.
+  `TestProbeView_OneReadPerRender` / `TestProbeView_LegacyProbeKeepsTwoReads`,
+  and against the real federation `Prober` by
+  `TestFederation_PageRenderCostsOneFetchPerRemote` /
+  `TestFederation_ProbeViewSinglePass` (fetch-counting remote).
+- **go-health v0.11.0 (2026-12-04)** — pin moved from v0.10.0 to consume
+  federation's `ReadView`; no call-site change (additive release, wire
+  format untouched).
 - **Per-source-card collapse (2026-12-02)** — in `GroupBySource` mode every
   pass-status card with at least `WithHealthyGroupCollapse` rows (default
   8) now renders as a closed `<details>` section, each under its own

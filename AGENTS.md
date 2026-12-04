@@ -167,11 +167,14 @@ layout), `docs/adr/0002-error-sentinel-family.md` (pusher-state sentinels),
   `broadcast` + `sseHandler` initial send): with the capability it costs
   one pass, without it the legacy `CachedResponse` + `SourceStatuses`
   pair. A second pass is not just cost: rows from pass one and verdicts
-  from pass two can show a card contradicting its own rows. The dashboard
-  pins go-health v0.10.0, which has no `ReadView` yet, so the one-pass
-  path is exercised by the fake in `probeview_test.go` (counters = fetch
-  bill) until the pin moves. Metrics/JSON/export still read
-  `currentResponse()` alone (they need no verdicts).
+  from pass two can show a card contradicting its own rows. Since the pin
+  moved to go-health v0.11.0 (2026-12-04) federation's real `Prober`
+  implements `ReadView`, so the one-pass path is live for a federated hub
+  and pinned against the real type
+  (`probeview_federation_test.go`: compile pin + fetch-counting remote,
+  mutation-checked back to the two-read path = 2 fetches); the fake in
+  `probeview_test.go` still covers the legacy fallback. Metrics/JSON/export
+  still read `currentResponse()` alone (they need no verdicts).
 - **Per-source-card collapse (2026-12-02)** — `applyCollapsePolicy` no
   longer skips `GroupBySource`: each pass-status card with ≥ threshold
   rows sets `checkGroup.Collapsed` (page-level `HealthyCount`/`HealthyCollapsed`
@@ -573,7 +576,7 @@ layout), `docs/adr/0002-error-sentinel-family.md` (pusher-state sentinels),
 
 ### go-health (`github.com/larsartmann/go-health`)
 
-Provides `Probe`, `Response`, `Check`, `Status` (v0.10.0 in go.mod). The dashboard is a pure consumer — zero changes needed to go-health. v0.9.0 (adopted 2026-11-04 from the v0.8.2 pseudo-version, via a buildflow dependency run): `Check.Since` renamed to `Check.StatusSince` and `SanitizeResponse` to `CoerceValidUTF8` — call sites migrated mechanically; the WIRE field stays `since,omitzero`, so `/health` JSON is byte-stable (tests pin it). v0.10.0 (adopted 2026-11-04, same day, from its release notes): `DefaultRoutes()` now mounts `GET /version` and REQUIRES a `WithVersion` stamp (an un-stamped probe registering the defaults panics at `RegisterRoutes` — an endpoint answering `{"version":""}` would lie), and every default pattern is method-qualified (`GET /healthz` etc.) so registration can no longer conflict with common page-router shapes. THE DASHBOARD IS UNAFFECTED by both changes: it never registers go-health's `DefaultRoutes` (its own `dashboard.Routes` + `RegisterRoutes` wire the probe handlers directly), and the binaries' hand-wired `mux.HandleFunc("/version", health.VersionHandler(...))` stays the SANCTIONED hub pattern per the release notes (aggregate/federation carry no build identity; `VersionHandler` remains exported for exactly this). Zero call-site changes; full suite green on the bump:
+Provides `Probe`, `Response`, `Check`, `Status` (v0.11.0 in go.mod, adopted 2026-12-04). The dashboard is a pure consumer — zero changes needed to go-health. v0.9.0 (adopted 2026-11-04 from the v0.8.2 pseudo-version, via a buildflow dependency run): `Check.Since` renamed to `Check.StatusSince` and `SanitizeResponse` to `CoerceValidUTF8` — call sites migrated mechanically; the WIRE field stays `since,omitzero`, so `/health` JSON is byte-stable (tests pin it). v0.10.0 (adopted 2026-11-04, same day, from its release notes): `DefaultRoutes()` now mounts `GET /version` and REQUIRES a `WithVersion` stamp (an un-stamped probe registering the defaults panics at `RegisterRoutes` — an endpoint answering `{"version":""}` would lie), and every default pattern is method-qualified (`GET /healthz` etc.) so registration can no longer conflict with common page-router shapes. THE DASHBOARD IS UNAFFECTED by both changes: it never registers go-health's `DefaultRoutes` (its own `dashboard.Routes` + `RegisterRoutes` wire the probe handlers directly), and the binaries' hand-wired `mux.HandleFunc("/version", health.VersionHandler(...))` stays the SANCTIONED hub pattern per the release notes (aggregate/federation carry no build identity; `VersionHandler` remains exported for exactly this). Zero call-site changes; full suite green on the bump:
 
 - `Probe.CachedResponse() Response` — reads atomic cache, overlays shutdown flag
 - `Check.StatusSince` (named `Check.Since` before v0.9.0) / `Check.DurationNanos` (since v0.2.0, additive, `omitzero` on the
@@ -644,7 +647,9 @@ Provides `Probe`, `Response`, `Check`, `Status` (v0.10.0 in go.mod). The dashboa
   per read, 5s default timeout), checks namespaced `name/check`, dark
   remotes surface as `name/reachable` FAIL rows (never a silent freeze),
   `Check.StatusSince` survives the wire (wire name `since`), startup latches per remote on first
-  successful fetch. go.mod pins the root module **v0.10.0** (2026-11-04; v0.8.1 notes kept for
+  successful fetch. go.mod pins the root module **v0.11.0** (2026-12-04; the
+  one-pass `ReadView` release — see `ViewReader` in the design decisions;
+  v0.10.0 pinned 2026-11-04, v0.8.1 notes kept for
   history): v0.5.x
   added `StatusOff`, `checks`, `VersionHandler`, `WithInstanceID`,
   `MarkShuttingDown` — all adopted here; v0.6.0–v0.7.0 unified the
