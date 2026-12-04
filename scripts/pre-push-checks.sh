@@ -205,7 +205,8 @@ fi
 # 1-token "clones" (a lone `display.BadgeType` annotation, a bare function
 # signature) as groups outside the baseline, which reddened the gate on an
 # unchanged tree. Those are not duplication; the floor filters them while a
-# synthetic 21-line twin pair still fails (mutation-checked).if command -v art-dupl >/dev/null 2>&1; then
+# synthetic 21-line twin pair still fails (mutation-checked).
+if command -v art-dupl >/dev/null 2>&1; then
 	dupl_out=$(mktemp)
 	dupl_rc=0
 	# run_tool may legitimately fail here (art-dupl exits 2 on new clones
