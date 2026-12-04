@@ -116,9 +116,13 @@
           treefmt = {
             projectRootFile = "go.mod";
             programs = {
-              gofumpt.enable = true;
+              gofumpt = {
+                enable = true;
+                excludes = [ "*_templ.go" ];
+              };
               goimports = {
                 enable = true;
+                excludes = [ "*_templ.go" ];
                 # goimports execs `go list`, and nixpkgs' gotools wrapper
                 # appends ITS build go (1.26.x) to PATH — older than
                 # go.mod's 1.27.1 floor, so GOTOOLCHAIN=auto attempts a
@@ -136,7 +140,10 @@
                   '';
                 };
               };
-              golines.enable = true;
+              golines = {
+                enable = true;
+                excludes = [ "*_templ.go" ];
+              };
               nixfmt.enable = true;
             };
           };

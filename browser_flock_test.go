@@ -16,9 +16,9 @@ import (
 func TestBrowserHostLock_SerializesAcrossDescriptions(t *testing.T) {
 	t.Parallel()
 
-	lockPath := filepath.Join(os.TempDir(), browserHostLockFile)
+	lockPath := filepath.Join(t.TempDir(), browserHostLockFile)
 
-	release := lockBrowserHost(t)
+	release := flockExclusive(t, lockPath)
 
 	contender, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {

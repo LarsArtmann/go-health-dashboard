@@ -213,8 +213,15 @@ const browserHostLockFile = "go-health-dashboard-browser-serial.lock"
 func lockBrowserHost(t *testing.T) func() {
 	t.Helper()
 
-	lockFile, err := os.OpenFile(filepath.Join(os.TempDir(), browserHostLockFile),
-		os.O_CREATE|os.O_RDWR, 0o600)
+	return flockExclusive(t, filepath.Join(os.TempDir(), browserHostLockFile))
+}
+
+// flockExclusive takes a blocking exclusive flock on path and returns its
+// release func.
+func flockExclusive(t *testing.T, path string) func() {
+	t.Helper()
+
+	lockFile, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		t.Fatalf("browser host lock open: %v", err)
 	}
