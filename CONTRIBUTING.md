@@ -95,9 +95,10 @@ bash scripts/verify-dep-bump.sh         # after a dependency bump
 ```
 
 Two conventions the guards assume: generated templ code is regenerated
-before every build (`nix run .#build` does this), and `nix fmt` runs AFTER
-the last generation — generating produces unformatted Go, so
-fmt-before-generate gets undone and the CI hygiene check goes red.
+before every build (`nix run .#build` does this), and generated files are
+never formatted by hand — `*_templ.go` is generator-owned (ADR-0007), so
+`go tool templ generate` output is committed as written and `nix fmt`
+leaves it alone.
 
 ## Reporting Issues
 

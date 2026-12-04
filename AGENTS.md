@@ -80,8 +80,11 @@ plus the standard per-file suites.
 Recorded ADRs: `docs/adr/0001-dashboard-file-split.md` (options/handlers/history
 layout), `docs/adr/0002-error-sentinel-family.md` (pusher-state sentinels),
 `docs/adr/0003-evaluation-sink.md` (probe-cadence `Observe` seam),
-`docs/adr/0004-cascade-verdict.md` (`WithCascadeProbeVerdict`), and
-`docs/adr/0005-watchdog-staleness-floor.md` (`pusherStaleFloor`, 1s).
+`docs/adr/0004-cascade-verdict.md` (`WithCascadeProbeVerdict`),
+`docs/adr/0005-watchdog-staleness-floor.md` (`pusherStaleFloor`, 1s),
+`docs/adr/0006-statcard-tone-system.md` (blue/purple stat-card tones), and
+`docs/adr/0007-generator-owned-templ-output.md` (`*_templ.go` is never
+formatted after generation).
 
 - **Prober interface on the consumer side** — `dashboard.New` takes a narrow `Prober`
   interface (`CachedResponse`, `RefreshInterval`, the three handler getters), not
@@ -240,6 +243,13 @@ layout), `docs/adr/0002-error-sentinel-family.md` (pusher-state sentinels),
   `startBrowserSessionOn` for wrapped handlers), which owns static handlers, the
   HTTP server, Chrome startup, and first-tab navigation; the test then calls
   `waitForSubscriber` itself. The axe audit downloads axe-core at setup, skips offline.
+  The cross-process host lock (`browserHostLockFile`) is pinned by
+  `TestBrowserHostLock_SerializesAcrossDescriptions` on a PRIVATE lock path
+  through the shared `flockExclusive` helper: the real host lock always has
+  queued waiters (every browser test blocked in `startHeadlessChrome`), and
+  Linux grants a released flock to a waiter instantly, so the same test on
+  the shared path failed CI's Browser job on a scheduling coin-flip
+  ("contender could not acquire after release", `a1eddec`, 2026-12-04).
 - **gopls stdversion warnings dismissed** — gopls flags `json.Unmarshal requires go1.27` identically with AND without `GOEXPERIMENT=jsonv2` (gopls v0.23.0); `json.Unmarshal` is legitimate on go1.26 under the experiment. Dismissed via `analyses.stdversion: false` in `.vscode/settings.json` (which also sets the gopls env). Trust `nix run .#lint` over editor squiggles; re-check on gopls upgrade (ROADMAP).
 - **GOWORK=off in devShell** — The parent `~/projects/go.work` includes all sibling repos. The flake.nix sets `GOWORK=off` to prevent workspace interference.
 - **templ-fmt normalizes quotes inside script bodies — never pin a JS
@@ -277,10 +287,10 @@ layout), `docs/adr/0002-error-sentinel-family.md` (pusher-state sentinels),
 - **Repo scripts that exec `go` need the devShell** — `check-ui-pins.sh`, `verify-release.sh`, and any script invoking Go must run as `nix develop -c bash scripts/<x>.sh`: the ambient PATH go is 1.26.7 with `GOTOOLCHAIN=local`, which dies on go.mod's 1.27.1 floor with a misleading `go: updates to go.mod needed` (hit three times on 2026-09-22; the devShell's go_1_27 is the only correct context). Root-fix queued: scripts should self-select the right go.
 - **treefmt's goimports needs the flake's go, not nixpkgs'** — nixpkgs' gotools wrapper pins its build go (1.26.x) onto PATH; with go.mod's `1.27.1` floor, `go list` attempts a GOTOOLCHAIN download inside the NETWORK-LESS treefmt sandbox and `checks.format` fails deterministically (CI included — not a local-DNS problem, first misdiagnosed as one on 2026-09-22). Fixed by wrapping goimports with `goPkg` in `flake.nix`; any new go-invoking formatter needs the same treatment.
 - **The v0.10.1 dual-cut (2026-09-22)** — tag-commit hygiene failures + an `awk -v` regex bug in the release-draft workflow; recovered as the green-CI re-cut v0.10.1. Full story: `docs/gotchas.md`.
-- **The templ generator is pinned by go.mod's `tool` directive** — `go tool templ generate` is the ONLY sanctioned invocation, everywhere (flake apps, the health-hub FOD preBuild, CI, local shells; `pkgs.templ` was removed), so the generator version structurally cannot diverge from the module's own requirement. Upgrading templ = bump go.mod, run `go tool templ generate`, commit the (re-formatted) output in the same change; canonical order stays generate → fmt. History of the two misses: `docs/gotchas.md`. Third miss (2026-10-25): the system-wide PATH binary (`/run/current-system/sw/bin/templ`, NixOS config, v0.3.1020) was version-skewed against the go.mod pin (v0.3.1070) and FAILED on syntax the pinned tool supports — symptom is a bogus `source formatting error ... missing ',' in argument list` pointing at a valid line (view.templ:168); the same stale binary feeds the editor's templ LSP (persistent squiggle). A stale `// templ: version:` stamp inside `*_templ.go` is the tell that a skewered generator wrote committed output. Recovery: `nix develop -c go tool templ generate` → `nix fmt`; root fix = bump the system templ package so CLI+LSP match the pin. Belt-and-suspenders SHIPPED in-repo 2026-11-04: `scripts/check-templ-stamps.sh` (stamp==pin guard; CI Build + Hygiene jobs and pre-push gate 10 — Hygiene also lost its dead `go install templ@v0.3.1020` step) and a devShell `templ` wrapper proxying `go tool templ`, so a bare `templ generate` inside `nix develop` runs the pinned generator (ROADMAP Open Question on layering: the in-repo layer exists; the NixOS bump landed 2026-11-05 — system templ is v0.3.1114, the fingerprint-drift preflight warning that day was its signature, and `buildflow format` re-verified cached verdicts under the new identity).
+- **The templ generator is pinned by go.mod's `tool` directive** — `go tool templ generate` is the ONLY sanctioned invocation, everywhere (flake apps, the health-hub FOD preBuild, CI, local shells; `pkgs.templ` was removed), so the generator version structurally cannot diverge from the module's own requirement. Upgrading templ = bump go.mod, run `go tool templ generate`, commit the output in the same change (generator-owned since ADR-0007: no fmt step, no ordering rule). History of the two misses: `docs/gotchas.md`. Third miss (2026-10-25): the system-wide PATH binary (`/run/current-system/sw/bin/templ`, NixOS config, v0.3.1020) was version-skewed against the go.mod pin (v0.3.1070) and FAILED on syntax the pinned tool supports — symptom is a bogus `source formatting error ... missing ',' in argument list` pointing at a valid line (view.templ:168); the same stale binary feeds the editor's templ LSP (persistent squiggle). A stale `// templ: version:` stamp inside `*_templ.go` is the tell that a skewered generator wrote committed output. Recovery: `nix develop -c go tool templ generate`; root fix = bump the system templ package so CLI+LSP match the pin. Belt-and-suspenders SHIPPED in-repo 2026-11-04: `scripts/check-templ-stamps.sh` (stamp==pin guard; CI Build + Hygiene jobs and pre-push gate 10 — Hygiene also lost its dead `go install templ@v0.3.1020` step) and a devShell `templ` wrapper proxying `go tool templ`, so a bare `templ generate` inside `nix develop` runs the pinned generator (ROADMAP Open Question on layering: the in-repo layer exists; the NixOS bump landed 2026-11-05 — system templ is v0.3.1114, the fingerprint-drift preflight warning that day was its signature, and `buildflow format` re-verified cached verdicts under the new identity).
 - **a-h/parse is effectively pinned by templ (2026-11-06)** — templ v0.3.1100's `internal/jstokenizer` cannot compile against `github.com/a-h/parse ≥ v0.0.0-20261027` (`parse.Parser[string]` lost its `Match` method), so a go-mod-update sweep that bumps a-h/parse breaks `go tool templ` at build time (and with it `nix run .#build`/`.#test` + templ-fmt). Symptom: `utf8RuneParser does not implement parse.Parser[string] (missing method Match)` from the module cache during any `go tool templ` invocation. The 2026-11-06 sweep (daemon commit `495b06b`, also carrying chromedp v0.23.0, go-sse v0.7.0, go-datastar v0.6.3) was reverted for exactly this plus the UI-pin violations; until templ pins a compatible parse, a-h/parse must ride back to templ's requirement on every sweep.
 - **Daemon commits bypass the pre-commit hook (2026-11-06)** — the `SWEEP_OK` guard blocks HUMAN commits staging `go.mod`/`go.sum`/`*_templ.go`, but the auto-daemon commits through its own path and swept a full dependency bump into a docs-only commit that was then auto-pushed (`495b06b`). The standing rule "check `git diff go.mod go.sum` after ANY buildflow run" is therefore not enough — check `git log -1 --stat` for daemon captures of module files too, and revert sweeps with a forward-fix commit (restore the pinned versions deliberately; never rebase a daemon commit away).
-- **Raw templ output ≠ committed output — a templ LSP races generation (2026-10-11)** — raw `*_templ.go` is separate-imports/`var x =` style; the committed shape is post-`nix fmt` (gofumpt/goimports). `nix run .#build` right after generation can therefore show a big "style diff" that is NOT a generator change, and a local templ LSP (its `Post-generation event` lines) may rewrite files between the CLI run and the daemon's snapshot — a daemon commit can capture either shape. Recovery: run the canonical `go tool templ generate` (its `updates=0` is fine), then `nix fmt`, THEN diff; a weak content probe (one line that exists in both styles) gave a false "HEAD == tree" twice before this was understood. The `nix run .#test` variant of this class (2026-11-11): the test app ALSO regenerates templ output, so walking away after a green run lets the daemon capture the raw shape — `nix fmt` before leaving the tree, every time.
+- **Generated templ files are generator-owned (ADR-0007, 2026-12-04)** — the committed `*_templ.go` shape IS `go tool templ generate` output (separate imports, `var x =` style); the flake's treefmt programs exclude `*_templ.go` (golangci-lint always did), so `go tool templ generate` is idempotent on a clean tree and `nix fmt` has no ordering relationship with it. Nothing needs to run after a regeneration — not BuildFlow's templ-generate step, not the flake apps, not the templ LSP (its `Post-generation event` rewrites are now byte-identical), not the FOD preBuild. This replaces the pre-2026-12-04 rule "committed shape is post-`nix fmt`; generate → fmt", under which every regeneration left a raw window that the auto-daemon captured four times (`6bffd1a`, `dc85129`, `242f0b3`, `7f46dd7`; each redded CI Hygiene's drift check) while BuildFlow's `nix-build` failed the treefmt check on the same raw tree. Tell for a stale client (a pre-ADR worktree or editor) re-formatting generated files: a `*_templ.go` diff of only `var x =` ↔ `x :=` churn — regenerate, never fmt it. Verify shape claims with `git diff`, not a content probe (one line that existed in both styles gave a false "HEAD == tree" twice).
 - **Mutation checks must prove the mutation died — `git log -S` is the closer** — a mutation experiment that restores via `git restore` can briefly put the bug back into the tree, and whether the auto-daemon captured it is snapshot TIMING luck (2026-11-11: the mutated generated file lived ~2 minutes; `git log -S '<mutated string>'` proved the daemon never committed it). Written step of every mutation recipe: sed/restore → run the test → `git log -S` the mutated string to confirm zero captures. Don't rely on luck twice.
 - **Concurrency tests ship with a `-race -count=N` run, or they are not done (2026-12-03)** — a webhook in-flight test that passed plainly reassigned its `release` channel while a not-yet-scheduled handler goroutine still read it; master's race job was red for ~2.5 hours. Rule: any test that starts goroutines gets `go test -race -run <Name> -count=30` before the claim, and a full `go test -race ./... -count=1` before "done" on this package (the pre-push battery does not run the race suite). Prove the fix with a control: run the OLD shape from a detached worktree (`git worktree add -q --detach /tmp/ghd-mut <sha>` → `nix develop <repo> -c bash -c 'cd /tmp/ghd-mut && GOCACHE=/tmp/ghd-gocache go test -race ...'` → `git worktree remove --force`) and require the race to fire there; the daemon cannot capture a /tmp worktree, so the control is immune to the commit race.
 - **Trailing `//nolint` directives orphan when `nix fmt` wraps the call (2026-12-03)** — a directive at the end of a one-line call survives only until the formatter splits the argument list; it then trails a different line than the statement it suppresses (or lands past the closing paren) and lint reports the finding anyway. Put the directive on its OWN line directly above the statement; never as a trailing comment on a call that may wrap.
@@ -423,8 +433,9 @@ layout), `docs/adr/0002-error-sentinel-family.md` (pusher-state sentinels),
   state + the latest master run conclusion (`gh run list`) — the 11-day red
   window (2026-10-14→25) and the `c0991da` red push both happened with
   all-local-green trees; release sessions start with
-  `bash scripts/pre-push-checks.sh`. (1) `nix fmt` AFTER the last `templ
-  generate` (generate → fmt). (2) Commit intent-bearing changes right after
+  `bash scripts/pre-push-checks.sh`. (1) `nix fmt` once at the end (generated
+  templ files are exempt since ADR-0007, so generation order no longer
+  matters). (2) Commit intent-bearing changes right after
   each verified batch — a long gate chain is one giant uncommitted window.
   (3) Push the TAG first, then master. (4) External-state verification is a
   script: `bash scripts/verify-release.sh <ver>`. (5) Re-run gate 0 AFTER the
@@ -516,21 +527,20 @@ layout), `docs/adr/0002-error-sentinel-family.md` (pusher-state sentinels),
   verified by fixed-SHA worktree byte-diffs at each step — the only
   delta against the pre-pass page is three dropped inter-anchor spaces
   inside a flex-gap container (visual: none).
-- **templ-generate runs in BuildFlow (owner decision 2026-11-24) and still
-  races nix snapshots** — `.buildflow.yml` was deleted by owner decision (its
-  only active skip was templ-generate) so BuildFlow owns regeneration; the step
-  invokes `go tool templ generate`, the go.mod pin (no version skew — the
-  stamp guard covers that). But buildflow 4381a1e still runs nix-evaluating
-  steps concurrently with the generator, verified live 2026-11-24: one full
-  run went red on the exact treefmt-check derivation a raw tree
-  deterministically produces (templ-generate rawed the tree 21:17:51;
-  nix-fmt:detect ran concurrently, found nothing, never repaired; nix-build
-  ingested the raw tree 21:19:06; the auto-daemon also committed the raw
-  window twice that day — `6bffd1a` after a flake-app run, `dc85129`
-  mid-buildflow-run). Recovery is always `nix fmt` + rebuild the check. Until
-  BuildFlow orders tree-mutating generators before nix-evaluating steps
-  (TODO_LIST Blocked row — upstream fleet fix), expect red nix-build steps
-  after runs that regenerate. Evidence + history: `docs/gotchas.md`.
+- **templ-generate runs in BuildFlow (owner decision 2026-11-24); its race
+  with nix snapshots became harmless on 2026-12-04 (ADR-0007)** —
+  `.buildflow.yml` was deleted by owner decision (its only active skip was
+  templ-generate) so BuildFlow owns regeneration; the step invokes
+  `go tool templ generate`, the go.mod pin (no version skew — the stamp guard
+  covers that). buildflow 4381a1e runs nix-evaluating steps concurrently with
+  the generator (verified live 2026-11-24 and again 2026-12-04: nix-build
+  ingested the tree mid-regeneration and the treefmt-check derivation failed).
+  That only ever mattered because generated files were formatted afterwards:
+  since ADR-0007 regeneration leaves the tree byte-identical, so the order of
+  templ-generate, nix-fmt and nix-build no longer changes any outcome here.
+  Older history: the raw window was daemon-committed four times
+  (`6bffd1a`, `dc85129`, `242f0b3`, `7f46dd7`), each redding CI Hygiene.
+  Evidence + history: `docs/gotchas.md`.
 - **Pasted failures may predate HEAD — check provenance before diagnosing**
   — before diagnosing any pasted test failure, `rg` the cited assertion at
   HEAD and compare commit timestamps (`git log -1 --format='%ci'`): the

@@ -53,10 +53,12 @@ Pipes are banned on gates: run `cmd > log 2>&1; rc=$?` and read `rc` —
 `nix flake check | tail; echo $?` once reported tail's exit code on a
 FAILING gate (the v0.8.0 near-miss false green).
 
-Ordering rule: `nix fmt` runs AFTER the last `templ generate` — every
-build/test app regenerates `view_templ.go` and undoes an earlier fmt,
-which is exactly what the CI hygiene drift check catches (v0.7.0 cut,
-fumble d-2). Canonical tail: build → `nix fmt` → flake check.
+Formatting rule (ADR-0007, 2026-12-04): `*_templ.go` is generator-owned,
+so `templ generate` and `nix fmt` no longer interact — every build/test
+app regenerates the generated files byte-identically and `nix fmt` skips
+them. The old ordering rule ("fmt AFTER the last generate", earned in the
+v0.7.0 cut, fumble d-2) is retired. Canonical tail: build → `nix fmt` →
+flake check.
 
 - [ ] `nix run .#build`
 - [ ] `nix run .#test-race`

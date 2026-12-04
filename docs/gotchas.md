@@ -22,10 +22,13 @@
   needs authorization). Release sessions start with
   `bash scripts/pre-push-checks.sh` (the desk gate) — see
   `docs/release-checklist.md` §4 gate 0.
-- **(1) `nix fmt` runs AFTER the last `templ generate`** — every build/test
-  app regenerates `view_templ.go` in raw form, so fmt-before-generate gets
-  undone and the CI hygiene drift check goes red; canonical order is
-  generate → fmt (the CI hygiene job's comment says so).
+- **(1) `nix fmt` runs AFTER the last `templ generate`** — SUPERSEDED
+  2026-12-04 by ADR-0007 (`docs/adr/0007-generator-owned-templ-output.md`):
+  `*_templ.go` is generator-owned and exempt from treefmt, so generation
+  order no longer matters. Historical text kept for the record: every
+  build/test app regenerates `view_templ.go` in raw form, so
+  fmt-before-generate gets undone and the CI hygiene drift check goes red;
+  canonical order was generate → fmt.
 - **(2) Commit intent-bearing changes immediately after each verified
   batch** — the daemon ate the v0.7.0 release commit's message (`ebf52d0`);
   on 2026-09-10 two freshly written release scripts were swept into an
@@ -238,6 +241,16 @@ walking away). The DAG-ordering half — tree-mutating generators before all
 nix-evaluating steps — remains the upstream fleet fix (TODO_LIST Blocked
 row); until it lands, full runs that regenerate can go red on treefmt-check
 and the recovery is always `nix fmt` + rebuild.
+
+UPDATE 2026-12-04: ADR-0007 (`docs/adr/0007-generator-owned-templ-output.md`)
+closes this class for THIS repo: `*_templ.go` is generator-owned (treefmt
+skips it), so a regeneration is byte-identical to the committed file and
+the snapshot timing no longer matters — neither for nix-build nor for the
+daemon. The same day's incidents that triggered it: `7f46dd7` (the daemon
+captured BuildFlow's raw window at 12:02, CI Hygiene red) and the
+treefmt-check failure in the 11:54 BuildFlow run. The upstream BuildFlow
+ordering fix stays valuable for repos that still post-format generated
+files; it is no longer load-bearing here.
 
 ## BuildFlow-adjacent tool traps
 

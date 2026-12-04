@@ -168,6 +168,18 @@ forgetting.
   `Status.Rank`. The only rendered delta is three dropped inter-anchor
   spaces inside a flex-gap container (verified byte-diffed old vs new);
   no wire contract changed.
+- Generated templ files are generator-owned (ADR-0007, 2026-12-04):
+  `*_templ.go` is committed exactly as `go tool templ generate` writes it
+  and the flake's treefmt programs skip it, so regeneration is idempotent
+  and `nix fmt` no longer has to run after `templ generate`. Until now
+  every regeneration (BuildFlow, the flake apps, the templ language
+  server) left an unformatted window that the auto-commit daemon captured
+  four times, redding the CI Hygiene job each time.
+- `TestBrowserHostLock_SerializesAcrossDescriptions` pins the cross-process
+  browser lock on a private lock path. The shared host lock always has
+  queued waiters during a browser run and Linux hands a released flock to
+  a waiter at once, so the test failed CI's Browser job on a scheduling
+  coin-flip ("contender could not acquire after release").
 
 ## [0.13.3] - 2026-11-12
 

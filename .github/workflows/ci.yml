@@ -291,10 +291,11 @@ jobs:
       - name: watched-workflows drift guard
         run: bash scripts/check-watched-workflows.sh
 
-      # Canonical generated-file form is `go tool templ generate` output
-      # AFTER treefmt (gofumpt regroups the templ-generated imports). So the
-      # drift check regenerates, formats, and fails on ANY resulting diff:
-      # this catches stale generated files and unformatted files at once.
+      # Generated files are generator-owned (ADR-0007): the committed form
+      # IS `go tool templ generate` output, and treefmt skips *_templ.go.
+      # The drift check regenerates, formats hand-written code, and fails
+      # on ANY resulting diff: this catches stale generated files and
+      # unformatted hand-written files at once.
       - name: templ generate + fmt drift check
         run: |
           go tool templ generate ./...
