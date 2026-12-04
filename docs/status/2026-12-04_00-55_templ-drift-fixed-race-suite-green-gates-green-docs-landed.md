@@ -14,22 +14,22 @@
 
 ## Done this leg
 
-| Step | Result |
-| ---- | ------ |
-| Hygiene failure on `242f0b3` | Cause: the daemon commit captured raw generator output (`var x =` shape) without `nix fmt`. Ran `go tool templ generate` then `nix fmt`; result is byte-identical to the pre-drift commit `4106a7a` and idempotent over a second round |
-| Full race suite, first run | Two failures, no data races. `TestMetrics_RateLimitFamily` (third request 200 instead of 429) and `TestShutdown_StopsPusherLoopGoroutine` (surviving loops all created by sibling fixtures) |
-| `TestMetrics_RateLimitFamily` | Root cause: the bucket refills fractionally (2 tokens/s), so a 0.5s scheduling gap under load refills a token. Window is now 10s (budget still two, gap requirement 5s, refill wait 5.5s). Passes 5x isolated under `-race` |
-| `TestShutdown_StopsPusherLoopGoroutine` | Load-induced sibling churn beyond the ±2 slack; passes 5x isolated under `-race`. Real fix (identity attribution) is a TODO_LIST row |
-| go-health gates | All green on the federation hardening |
-| Benchmark `BenchmarkMergedReadAndStatuses` | Halving confirmed after the hardening: `both` about 70 kB / 697 allocs, `read_view` about 35 kB / 350 allocs. ns/op not comparable at load 280; dated note added to `docs/accessor-read-cost-design.md` |
-| Dashboard `AGENTS.md` | Gate reachability contract; `-race` rule with isolated-worktree control recipe; trailing `//nolint` trap; private `GOCACHE` lesson; `scripts_gate_test.go` and `browser_collapse_test.go` in the file map |
-| `README.md` | "One Read Per Render (`ViewReader`)" section before "How Real-Time Works" |
-| `docs/DOMAIN_LANGUAGE.md` | Read Terms (`ViewReader`, read pass) and Tooling Terms (go-tooling gate, reachability, fractional refill) |
-| `TODO_LIST.md` | Open: attributed pusher-loop leak test. Blocked: real-federation `ViewReader` test (pin move), owner decisions Q1 to Q3 |
-| `flake.nix` | `pkgs.acl` added to devShell `runtimeInputs`; devShell builds and the gate tests use it |
-| markdownlint | Clean on the 17:07 and 21:33 reports and every doc touched here |
-| CI browser question (f18) | Answered: the Test job has no Chrome and self-skips browser tests; the dedicated Browser job runs `TestBrowser` with Chrome and is the runtime gate (green). No change needed |
-| go-health `AGENTS.md` | Already 220 lines (the other session condensed it). Federation hardening is recorded in CHANGELOG, FEATURES and `docs/federation-design.md`; nothing added |
+| Step                                       | Result                                                                                                                                                                                                                                 |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hygiene failure on `242f0b3`               | Cause: the daemon commit captured raw generator output (`var x =` shape) without `nix fmt`. Ran `go tool templ generate` then `nix fmt`; result is byte-identical to the pre-drift commit `4106a7a` and idempotent over a second round |
+| Full race suite, first run                 | Two failures, no data races. `TestMetrics_RateLimitFamily` (third request 200 instead of 429) and `TestShutdown_StopsPusherLoopGoroutine` (surviving loops all created by sibling fixtures)                                            |
+| `TestMetrics_RateLimitFamily`              | Root cause: the bucket refills fractionally (2 tokens/s), so a 0.5s scheduling gap under load refills a token. Window is now 10s (budget still two, gap requirement 5s, refill wait 5.5s). Passes 5x isolated under `-race`            |
+| `TestShutdown_StopsPusherLoopGoroutine`    | Load-induced sibling churn beyond the ±2 slack; passes 5x isolated under `-race`. Real fix (identity attribution) is a TODO_LIST row                                                                                                   |
+| go-health gates                            | All green on the federation hardening                                                                                                                                                                                                  |
+| Benchmark `BenchmarkMergedReadAndStatuses` | Halving confirmed after the hardening: `both` about 70 kB / 697 allocs, `read_view` about 35 kB / 350 allocs. ns/op not comparable at load 280; dated note added to `docs/accessor-read-cost-design.md`                                |
+| Dashboard `AGENTS.md`                      | Gate reachability contract; `-race` rule with isolated-worktree control recipe; trailing `//nolint` trap; private `GOCACHE` lesson; `scripts_gate_test.go` and `browser_collapse_test.go` in the file map                              |
+| `README.md`                                | "One Read Per Render (`ViewReader`)" section before "How Real-Time Works"                                                                                                                                                              |
+| `docs/DOMAIN_LANGUAGE.md`                  | Read Terms (`ViewReader`, read pass) and Tooling Terms (go-tooling gate, reachability, fractional refill)                                                                                                                              |
+| `TODO_LIST.md`                             | Open: attributed pusher-loop leak test. Blocked: real-federation `ViewReader` test (pin move), owner decisions Q1 to Q3                                                                                                                |
+| `flake.nix`                                | `pkgs.acl` added to devShell `runtimeInputs`; devShell builds and the gate tests use it                                                                                                                                                |
+| markdownlint                               | Clean on the 17:07 and 21:33 reports and every doc touched here                                                                                                                                                                        |
+| CI browser question (f18)                  | Answered: the Test job has no Chrome and self-skips browser tests; the dedicated Browser job runs `TestBrowser` with Chrome and is the runtime gate (green). No change needed                                                          |
+| go-health `AGENTS.md`                      | Already 220 lines (the other session condensed it). Federation hardening is recorded in CHANGELOG, FEATURES and `docs/federation-design.md`; nothing added                                                                             |
 
 ## Not done, with reason
 

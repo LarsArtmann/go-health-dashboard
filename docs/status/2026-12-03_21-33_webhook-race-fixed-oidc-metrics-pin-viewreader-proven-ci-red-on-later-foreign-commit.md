@@ -4,14 +4,14 @@ Scope of this report: the 17:59→19:00 leg (the owner's "execute one step at a 
 
 ## Ground truth at 21:33:31 CET
 
-| Fact | Value |
-| --- | --- |
-| Dashboard HEAD | `242f0b3` (2026-12-03 19:47), tree clean, 0/0 vs origin |
+| Fact                      | Value                                                                                                             |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Dashboard HEAD            | `242f0b3` (2026-12-03 19:47), tree clean, 0/0 vs origin                                                           |
 | Dashboard CI on `242f0b3` | push run **FAILURE** — only job `Hygiene (actionlint, templ drift, flake)`; the follow-up `workflow_run` is green |
-| go-health HEAD | `aa4c682` (19:22), tree clean, 0/0 vs origin, push run **success** |
-| Host load | 37 (1-min) on 32 cores, 64 users — down from 405 at 17:07 |
-| Deployed hub | `79fc400` (unchanged, not re-checked) |
-| Commits | all daemon auto-commits; I committed and pushed nothing |
+| go-health HEAD            | `aa4c682` (19:22), tree clean, 0/0 vs origin, push run **success**                                                |
+| Host load                 | 37 (1-min) on 32 cores, 64 users — down from 405 at 17:07                                                         |
+| Deployed hub              | `79fc400` (unchanged, not re-checked)                                                                             |
+| Commits                   | all daemon auto-commits; I committed and pushed nothing                                                           |
 
 The red Hygiene job fails with "go tool templ generate + nix fmt produced diffs — commit the result". `242f0b3` carries 9 files committed at 19:47, an hour after my last edit (18:50, committed as `a6e4d4a`). I did not author or inspect that change; its drift is not diagnosed here.
 
@@ -26,16 +26,16 @@ The red Hygiene job fails with "go tool templ generate + nix fmt produced diffs 
 
 ## a) Fully done
 
-| Item | Evidence |
-| --- | --- |
-| `scripts_gate_test.go` compiles again; `nolint` formatter-stable | `nix run .#lint`: `0 issues. LINT_EXIT=0` on the tree that became `a6e4d4a` |
-| Browser skip line verified | Chromium removed from PATH → `>>> browser suite: SELF-SKIPPED (no Chrome/Chromium binary found)` printed once for two skipped tests, `ok` in 0.125s; with the real browser the same tests PASS |
-| Webhook bound test race-free | `go test -race -run TestWebhook_BoundedInFlightVsSlowReceiver -count=30` → ok; old shape at `7b1dd9a` in a `/tmp` worktree → race detected at `:260`/`:307` (3 report hits in 12 runs) |
-| `TestOIDC_MetricsRequireSession` | PASS (0.27s): anonymous scrape 307, JSON scrape 401 `unauthenticated`, session 200 `text/plain` with `dashboard_health_` |
-| FEATURES count | 397 → 398 funcs / 56 files, by the gate formula |
-| `bash scripts/pre-push-checks.sh` | `PREPUSH_EXIT=0` on the tree that became `a6e4d4a` |
-| ViewReader against the real `federation.Prober` | `/tmp` copy + `replace` → go-health HEAD: `var _ dashboard.ViewReader = (*federation.Prober)(nil)` compiles; one page render = 1 remote fetch (2.4ms), source card rendered. Control: `go doc …/federation@v0.10.0 Prober.ReadView` → no such method |
-| go-health federation hardening | is in HEAD (`federation/` tree == HEAD); `go vet ./federation/...` + `go test ./federation/... -count=1` ok; body cap at `fetch.go:180`, `ErrInvalidClient`, `HealthCheck` present |
+| Item                                                             | Evidence                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts_gate_test.go` compiles again; `nolint` formatter-stable | `nix run .#lint`: `0 issues. LINT_EXIT=0` on the tree that became `a6e4d4a`                                                                                                                                                                          |
+| Browser skip line verified                                       | Chromium removed from PATH → `>>> browser suite: SELF-SKIPPED (no Chrome/Chromium binary found)` printed once for two skipped tests, `ok` in 0.125s; with the real browser the same tests PASS                                                       |
+| Webhook bound test race-free                                     | `go test -race -run TestWebhook_BoundedInFlightVsSlowReceiver -count=30` → ok; old shape at `7b1dd9a` in a `/tmp` worktree → race detected at `:260`/`:307` (3 report hits in 12 runs)                                                               |
+| `TestOIDC_MetricsRequireSession`                                 | PASS (0.27s): anonymous scrape 307, JSON scrape 401 `unauthenticated`, session 200 `text/plain` with `dashboard_health_`                                                                                                                             |
+| FEATURES count                                                   | 397 → 398 funcs / 56 files, by the gate formula                                                                                                                                                                                                      |
+| `bash scripts/pre-push-checks.sh`                                | `PREPUSH_EXIT=0` on the tree that became `a6e4d4a`                                                                                                                                                                                                   |
+| ViewReader against the real `federation.Prober`                  | `/tmp` copy + `replace` → go-health HEAD: `var _ dashboard.ViewReader = (*federation.Prober)(nil)` compiles; one page render = 1 remote fetch (2.4ms), source card rendered. Control: `go doc …/federation@v0.10.0 Prober.ReadView` → no such method |
+| go-health federation hardening                                   | is in HEAD (`federation/` tree == HEAD); `go vet ./federation/...` + `go test ./federation/... -count=1` ok; body cap at `fetch.go:180`, `ErrInvalidClient`, `HealthCheck` present                                                                   |
 
 ## b) Partially done
 

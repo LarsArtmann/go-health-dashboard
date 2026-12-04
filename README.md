@@ -454,10 +454,10 @@ fetch per remote. Source-grouped rendering also asks for each source's
 roll-up (`SourceStatuses()`), which is a second fetch pass. The dashboard
 takes whichever the probe offers:
 
-| Probe implements                             | Reads per render | Consistency                                   |
-| -------------------------------------------- | ---------------- | --------------------------------------------- |
-| `ReadView() (health.Response, map[string]health.Status)` | one pass  | rows and source verdicts from the same instant |
-| `CachedResponse()` + `SourceStatuses()` only  | two passes       | rows from pass one, verdicts from pass two     |
+| Probe implements                                         | Reads per render | Consistency                                    |
+| -------------------------------------------------------- | ---------------- | ---------------------------------------------- |
+| `ReadView() (health.Response, map[string]health.Status)` | one pass         | rows and source verdicts from the same instant |
+| `CachedResponse()` + `SourceStatuses()` only             | two passes       | rows from pass one, verdicts from pass two     |
 
 The second row can show a card whose verdict contradicts its own rows (a
 remote that flipped between the passes). Probes offering `ReadView` halve
@@ -566,12 +566,12 @@ pass/fail every 15s), and one always failing. Watch the dashboard update live.
 
 Tested version matrix (`go.mod` is the live source of truth):
 
-| Dependency       | Version | Note                                                                                                                 |
-| ---------------- | ------- | -------------------------------------------------------------------------------------------------------------------- |
+| Dependency       | Version | Note                                                                                                                                                              |
+| ---------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | go-health        | v0.11.0 | aggregate needs v0.1.0+; per-check metadata v0.2.0+; federation, `SourceStatuses`, `StatusOff`, `StatusSince` all in; `ReadView` (one-pass render) needs v0.11.0+ |
-| templ-components | v1.27.0 | pinned — CI guard + browser-suite re-audit on bumps; paired with templ ≥ v0.3.1100 (generator + runtime)             |
-| go-datastar      | v0.6.2  | audited SDK bundle; needs CSP `unsafe-eval` (`static` v0.6.1 for embedded serving)                                   |
-| go-sse           | v0.6.2  | requires `GOEXPERIMENT=jsonv2`                                                                                       |
+| templ-components | v1.27.0 | pinned — CI guard + browser-suite re-audit on bumps; paired with templ ≥ v0.3.1100 (generator + runtime)                                                          |
+| go-datastar      | v0.6.2  | audited SDK bundle; needs CSP `unsafe-eval` (`static` v0.6.1 for embedded serving)                                                                                |
+| go-sse           | v0.6.2  | requires `GOEXPERIMENT=jsonv2`                                                                                                                                    |
 
 ## Upgrading
 
