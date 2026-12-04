@@ -254,7 +254,16 @@ layout), `docs/adr/0002-error-sentinel-family.md` (pusher-state sentinels),
   and `TestBrowser_MobileViewport` failed at 375px. Give content images
   intrinsic `width`/`height` attributes; the utilities then only override.
 - **Gates race the auto-daemon** — a `nix fmt` dirty-tree check (or any diff-based gate) can false-fail when the daemon commits the fmt output between the diff and the status call. Gates must retry once before trusting a failure; and never run Go tooling (erraudit, go list, tests) while a buildflow run is active — its steps mutate go.mod and `*_templ.go` mid-flight.
-- **Mutation checks race the daemon too (2026-10-13)** — verify-before-trusting applies to "does my test discriminate" runs: `git diff` captured empty and `git restore` restored an already-committed fix, so the "mutation" silently tested the fixed code. In daemon environments, mutation checks must probe the working tree directly (e.g. `rg` the mutated line) or mutate via sed + `git restore` from a HEAD known to hold the fix, never via a captured patch file.
+- **A dependency bump changes the flake `vendorHash` (2026-12-04)** — the
+  `health-hub` FOD vendors the module set, so any `go.mod`/`go.sum` change
+  invalidates `vendorHash` in `flake.nix` and CI's Nix build goes red with
+  `specified: … got: <new>`. Read the `got:` value from the failing job's log
+  (or `nix build .#health-hub`), paste it, and land it in the SAME change as
+  the bump. The go-health v0.11.0 pin move (2026-12-04) was pushed by the
+  daemon before this landed, so master went red on exactly this plus the
+  FEATURES test-count drift (new test file ⇒ recount the Test suite row
+  before the daemon's next push, not after).
+- **Mutation checks race the daemon too (2026-10-13)** — verify-before-trusting applies to "does my test discriminate" runs: `git diff` captured empty and `git restore` restored an already-committed fix, so the "mutation" silently tested the fixed code. In daemon environments, mutation checks must probe the working tree directly (e.g. `rg` the mutated line) or mutate via sed + `git restore` from a HEAD known to hold the fix, never via a captured patch file. The host's destructive-command hook also blocks `git restore <file>` entirely: revert a sed mutation with the inverse sed, then confirm with `git diff --stat` and `git log -S '<mutated string>'`.
 - **Daemon-race recovery recipes (2026-10-10, used 5× in one session)** —
   (1) intent commit hits "nothing to commit": verify HEAD's daemon commit
   holds your content (`git show HEAD -- <files> | rg <fresh-symbol>`), then
