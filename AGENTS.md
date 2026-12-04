@@ -51,6 +51,7 @@ csp.go           — RecommendedCSP(nonce) + RecommendedCSPStrict(nonce): the ve
 ratelimit.go     — Hand-rolled token bucket for WithRateLimit (429 + Retry-After; probes exempt)
 introspect.go    — IntrospectionHandler (WithIntrospection): resolved configuration as JSON, metadata-only
 favicon.go       — Embedded SVG brand mark (favicon variant) + FaviconHandler()
+staticasset.go   — staticAsset: ETag (SHA-256) + If-None-Match/304 service for the embedded SDK and favicon
 assets/logo/     — Canonical brand assets (go-health-dashboard.svg full mark,
                    favicon.svg simplified variant); flake `passthru.brandAssets`
 oidc.go          — Native OIDC login (WithOIDC/ValidateOIDC): the middleware flow (login/callback/logout, discovery + JWKS caches, token exchange, userinfo fallback, session gate)

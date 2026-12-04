@@ -2,6 +2,7 @@ package dashboard_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -63,5 +64,69 @@ func TestEmbeddedSDK_RespectsBasePath(t *testing.T) {
 
 	if got := d.Routes().DatastarJS; got != "/admin/health/datastar.js" {
 		t.Fatalf("DatastarJS: want /admin/health/datastar.js, got %q", got)
+	}
+}
+
+// TestStaticAssets_ETagAnd304 pins the validator contract of the two
+// embedded assets (#40): a strong ETag on every 200, a 304 with no body
+// when If-None-Match matches (plain, weak, list, wildcard), and a full 200
+// when it names something else.
+func TestStaticAssets_ETagAnd304(t *testing.T) {
+	t.Parallel()
+
+	s := setupDashboard(t, dashboard.WithEmbeddedDatastarSDK())
+	defer s.cleanup()
+
+	for _, target := range []string{"/health/datastar.js", "/favicon.svg"} {
+		first := doRequest(t, s.mux, target)
+		if first.Code != http.StatusOK {
+			t.Fatalf("%s: want 200, got %d", target, first.Code)
+		}
+
+		etag := first.Header().Get("ETag")
+		if len(etag) < 3 || etag[0] != '"' || etag[len(etag)-1] != '"' {
+			t.Fatalf("%s: ETag must be a quoted strong validator, got %q", target, etag)
+		}
+
+		if cc := first.Header().Get("Cache-Control"); !strings.Contains(cc, "max-age=") {
+			t.Errorf("%s: Cache-Control lost its max-age: %q", target, cc)
+		}
+
+		matching := []string{etag, "W/" + etag, `"nope", ` + etag, etag + `, "nope"`, "*"}
+		for _, inm := range matching {
+			req := httptest.NewRequest(http.MethodGet, target, nil)
+			req.Header.Set("If-None-Match", inm)
+
+			w := httptest.NewRecorder()
+			s.mux.ServeHTTP(w, req)
+
+			if w.Code != http.StatusNotModified {
+				t.Errorf("%s If-None-Match %q: want 304, got %d", target, inm, w.Code)
+			}
+
+			if w.Body.Len() != 0 {
+				t.Errorf(
+					"%s If-None-Match %q: 304 must carry no body, got %d bytes",
+					target,
+					inm,
+					w.Body.Len(),
+				)
+			}
+		}
+
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.Header.Set("If-None-Match", `"nope"`)
+
+		w := httptest.NewRecorder()
+		s.mux.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK || w.Body.Bytes() == nil || w.Body.Len() != first.Body.Len() {
+			t.Errorf(
+				"%s If-None-Match \"nope\": want 200 with the full body, got %d (%d bytes)",
+				target,
+				w.Code,
+				w.Body.Len(),
+			)
+		}
 	}
 }

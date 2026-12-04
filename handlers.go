@@ -351,6 +351,8 @@ func (d *Dashboard) gated(h http.Handler) http.Handler {
 // go-datastar/static embed (WithEmbeddedDatastarSDK). Same-origin, so a
 // strict CSP needs no CDN exception beyond the SDK's own 'unsafe-eval'.
 func (d *Dashboard) embeddedSDKHandler() http.Handler {
+	asset := newStaticAsset("text/javascript; charset=utf-8", dstarstatic.Bytes())
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != strings.TrimSuffix(d.cfg.Routes.DatastarJS, "/") {
 			http.NotFound(w, r)
@@ -358,8 +360,6 @@ func (d *Dashboard) embeddedSDKHandler() http.Handler {
 			return
 		}
 
-		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=86400")
-		writeBody(w, dstarstatic.Bytes())
+		asset.serve(w, r)
 	})
 }

@@ -96,6 +96,15 @@ forgetting.
 
 ### Fixed
 
+- **Embedded assets revalidate instead of serving stale bytes (#40, part 2).**
+  `/health/datastar.js` and `/favicon.svg` now send a strong `ETag` (quoted
+  SHA-256 of the body) and answer `If-None-Match` with `304 Not Modified`
+  and no body (plain, weak, list and wildcard forms). Before, the URL was
+  unversioned with `max-age=86400` and no validator, so a browser could hold
+  a pre-release SDK bundle for a day and then had no cheap way to confirm it
+  changed. The `Cache-Control` policy is unchanged; the Play CDN default
+  (issue #40, part 1) is still an open decision.
+
 - **Badge tooltips no longer all open at once.** The evidence disclosure
   tooltip flipped open on Tailwind's unnamed `group-hover` /
   `group-focus-within` variants, which match ANY `.group` ancestor — and
