@@ -215,7 +215,7 @@ formatted after generation).
 - Services use `do.HealthcheckerWithContext` interface, registered via `do.ProvideNamed`.
 - SSE tested with short-timeout context (handler blocks for streaming). Verifies `text/event-stream` content-type and `datastar-patch-elements` event type. Never request `/health/sse` through a plain `httptest.ResponseRecorder` without a timeout — the streaming handler blocks forever and the package hits the 10-minute `go test` timeout.
 - Wall-clock test margins must survive `-race` + full-package parallel load: the watchdog only fires after `max(3×push interval, 1s)` and the rate-limit refill test uses a 1s window with a 1.3s refill sleep. Don't tighten these back to sub-100ms budgets — two flakes on 2026-10-11 (selfmonitor `warn`, rate-limit 200-instead-of-429).
-- Process-wide goroutine counts are not a leak signal in this package — ~350 parallel fixtures hold live SSE connections at any instant, and a `runtime.NumGoroutine` baseline+2 assertion read +11 unrelated churn as a "leak" on 2026-11-05 (red master on a zero-Go-code commit). `TestShutdown_HeartbeatGoroutinesExit` counts goroutines actually running go-sse's `.Heartbeat(` loop instead (`heartbeatGoroutines` stack scan, slack 2 > the 1-per-sibling-connection bleed, still catches the 5-heartbeat leak signature). Don't "simplify" it back to NumGoroutine. The scan's FAIL path is pinned by `TestHeartbeatScan_DetectsAndDrainsOneConnection` (connect → heartbeat visible to the scan → settle under the live-phase ceiling after Shutdown+close; the permanent form of that incident's before/during/after probe — mutation-checked: blinding the frame match fails loudly with "scan went blind: 0 heartbeat goroutines"). Detection asserts PRESENCE (≥1 while a subscriber is live), never `now > baseline`: the 2026-11-06 `test-race` red (shuffle + full-suite load) captured a baseline of 49 sibling heartbeats that drained to 1 mid-window, so this connection's own visible heartbeat could never clear the stale delta; the drain ceiling is `livePeak+2`, where `livePeak` is the live-phase maximum (it absorbs sibling noise at its observed peak instead of a stale pre-connect snapshot). The 5-connection test keeps its tight `baseline+2` slack deliberately — widening it to a live-phase peak (≥5) would hide its leak signature. The push LOOP's lifetime is separate: `TestShutdown_StopsPusherLoopGoroutine` pins the issue-#14 fix with 8 Start/Shutdown cycles (leak = +8 permanent against ±2 sibling churn), same attribution doctrine (`(*pusher).start` frame scan).
+- Process-wide goroutine counts are not a leak signal in this package — ~350 parallel fixtures hold live SSE connections at any instant, and a `runtime.NumGoroutine` baseline+2 assertion read +11 unrelated churn as a "leak" on 2026-11-05 (red master on a zero-Go-code commit). `TestShutdown_HeartbeatGoroutinesExit` counts goroutines actually running go-sse's `.Heartbeat(` loop instead (`heartbeatGoroutines` stack scan, slack 2 > the 1-per-sibling-connection bleed, still catches the 5-heartbeat leak signature). Don't "simplify" it back to NumGoroutine. The scan's FAIL path is pinned by `TestHeartbeatScan_DetectsAndDrainsOneConnection` (connect → heartbeat visible to the scan → settle under the live-phase ceiling after Shutdown+close; the permanent form of that incident's before/during/after probe — mutation-checked: blinding the frame match fails loudly with "scan went blind: 0 heartbeat goroutines"). Detection asserts PRESENCE (≥1 while a subscriber is live), never `now > baseline`: the 2026-11-06 `test-race` red (shuffle + full-suite load) captured a baseline of 49 sibling heartbeats that drained to 1 mid-window, so this connection's own visible heartbeat could never clear the stale delta; the drain ceiling is `livePeak+2`, where `livePeak` is the live-phase maximum (it absorbs sibling noise at its observed peak instead of a stale pre-connect snapshot). The 5-connection test keeps its tight `baseline+2` slack deliberately — widening it to a live-phase peak (≥5) would hide its leak signature. The push LOOP.s lifetime is IDENTITY-EXACT since 2026-12-04: `TestShutdown_StopsPusherLoopGoroutine` pins the issue-#14 fix with 8 Start/Shutdown cycles, each waiting on the started pusher.s own `loopDone` channel (closed by `defer` in `(*pusher).start`; exposed to the external test package through `pusher_export_test.go` `PusherLoopExit`, never public API). Before it counted `(*pusher).start` frames process-wide and went red under host saturation (load 205, 2026-12-03) with loops sibling fixtures created; `pusherLoopStacks` stays as the failure-path dump. Mutation-checked: deleting `p.cancel()` fails at cycle 0.
 - Change detection tested via `TestFingerprintChecks_Deterministic` and `TestFingerprintChecks_DetectsChanges`.
 - Trend rendering tests poll with `waitForBody` (25ms interval, 3s deadline) instead of fixed sleeps; SSE disconnect tests poll `SubscriberCount()` the same way. Patches are asserted CSP-clean (no `style=`) via `TestSSE_PatchContentHasNoInlineStyles` (PushAlways for a multi-patch stream).
 - Fuzz: every target in `fuzz_test.go` and `cmd/health-hub/fuzz_test.go` (see
@@ -461,7 +461,12 @@ formatted after generation).
   dependabot's per-ecosystem update jobs) from the release-commit
   CI-green check — a failing dependabot /deploy run sitting on a green
   release commit is filtered noise, not a release blocker; the updater's
-  own health rides the compose decision (batch A4).
+  own health rides the compose decision (batch A4). (9) `release-assess.sh`
+  reads the `[Unreleased]` changelog as a SECOND release signal next to
+  commit prefixes (2026-12-04): the daemon lands every change as an
+  uninformative `chore`, so prefixes alone suggested a patch for a minor's
+  worth of `Added` entries; the higher level wins (Added/Changed → minor,
+  Fixed → patch, placeholders + chores → no cut).
   War stories: `docs/gotchas.md`.
 - **erraudit blank-identifier policy** — response-writer discards are
   centralized in `writeBody` (handlers.go) with ONE reasoned
@@ -491,10 +496,11 @@ formatted after generation).
   2026-11-12 to the tool's native baseline/check CI mode)** — check 9 runs
   `art-dupl check --type-aware --exclude-pattern "*_test.go" --min-tokens 3
   --baseline-path reports/dupl/baseline.art-dupl.json .` and fails on any
-  clone whose hash is NOT in the recorded baseline (0 production groups
-  recorded: the once-accepted `mapStatusToBadge`/`timelineBadgeType`
-  `display.BadgeType` annotation pair no longer registers under the
-  current tool; its rationale stays in
+  clone whose hash is NOT in the recorded baseline (one accepted entry,
+  hash `431a125136df2408`: the 2-token `mapStatusToBadge`/`timelineBadgeType`
+  `display.BadgeType` annotation pair in view.templ/status.go, different
+  business rules, same return type; it sits below the `--min-tokens 3`
+  floor so only real clones can trip the gate; its rationale stays in
   `reports/dupl/2026-10-25_art-dupl-baseline.txt` as the ledger). The
   migration reason: the `dev` build grew output filtering that silently
   broke the old gate — the parser counted `^found N clones:` shown-group

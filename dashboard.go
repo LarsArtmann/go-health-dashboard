@@ -286,6 +286,7 @@ func (d *Dashboard) Start(ctx context.Context) error {
 
 	loopCtx, cancel := context.WithCancel(ctx)
 	p.cancel = cancel
+	p.loopDone = make(chan struct{})
 
 	d.push.Store(p)
 	d.started.Store(true)

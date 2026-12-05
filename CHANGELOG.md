@@ -96,6 +96,19 @@ forgetting.
 
 ### Fixed
 
+- **Pre-push gate 9 and the release triage script work in daemon-committed
+  repos.** The art-dupl baseline (`reports/dupl/baseline.art-dupl.json` and
+  its rationale ledger) was gitignored, so gate 9 hard-failed (exit 2,
+  missing baseline) on every fresh clone; both files are tracked now. The
+  gate also passes `--min-tokens 3`, because the host tool v0.9.1 reports
+  1-token "clones" (a lone `display.BadgeType` annotation) as new groups
+  on an unchanged tree; real 21-line twins still fail it.
+  `scripts/release-assess.sh` classified releases by commit prefix alone,
+  which reads every change in this repo as `chore` and suggested a patch
+  for a minor's worth of `Added` entries; the `[Unreleased]` changelog is
+  now a second signal and the higher level wins (Added/Changed → minor,
+  Fixed → patch, placeholders only + chores → no cut).
+
 - **Embedded assets revalidate instead of serving stale bytes (#40, part 2).**
   `/health/datastar.js` and `/favicon.svg` now send a strong `ETag` (quoted
   SHA-256 of the body) and answer `If-None-Match` with `304 Not Modified`

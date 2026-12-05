@@ -286,32 +286,6 @@ func BenchmarkHealthCheck(b *testing.B) {
 	})
 }
 
-// pusherLoopGoroutines counts goroutines running the dashboard push loop
-// (the (*pusher).start frame). Attributed like heartbeatGoroutines:
-// process-wide counts are not a leak signal in this package — dozens of
-// sibling fixtures hold live push loops at any instant under the full-suite
-// parallel load — so the test below compares against a baseline taken under
-// the same sibling population, not zero.
-func pusherLoopGoroutines() int {
-	buf := make([]byte, 1<<20) //nolint:makezero // runtime.Stack writes up to len, never append
-	for {
-		n := runtime.Stack(buf, true)
-		if n < len(buf) {
-			break
-		}
-		buf = make([]byte, 2*len(buf)) //nolint:makezero // ditto — grow the stack dump window
-	}
-
-	count := 0
-	for goroutine := range strings.SplitSeq(string(buf), "\n\n") {
-		if strings.Contains(goroutine, "(*pusher).start") {
-			count++
-		}
-	}
-
-	return count
-}
-
 // pusherLoopStacks returns the full stack dumps of every goroutine whose
 // stack mentions (*pusher).start — the failure-path diagnostic for
 // TestShutdown_StopsPusherLoopGoroutine, so a red names WHERE the surviving
@@ -338,62 +312,43 @@ func pusherLoopStacks() string {
 
 // TestShutdown_StopsPusherLoopGoroutine pins the issue-#14 fix: Shutdown
 // must end the push loop even though the ctx passed to Start stays live.
-// Discrimination comes from cycle amplification rather than exact identity:
-// sibling fixtures churn live loops in parallel with this test, so a single
-// Start/Shutdown round would be unreadable — but a leaked loop is PERMANENT,
-// so eight cycles make the leak a +8 signal against ±2 sibling noise, while
-// a fixed Shutdown returns the count to its baseline. The slack mirrors the
-// heartbeat-watchdog precedent (sibling churn tolerance, not leak tolerance:
-// 8 leaked loops cannot hide under it).
+// The assertion is identity-exact: each cycle waits on the pusher that THIS
+// dashboard's Start created (its loopDone channel), so the live loops that
+// sibling fixtures churn in parallel are irrelevant. A leaked loop is that
+// channel never closing, and the dump from pusherLoopStacks names where it
+// is stuck.
 func TestShutdown_StopsPusherLoopGoroutine(t *testing.T) {
 	t.Parallel()
 
 	setup := setupDashboard(t)
 	defer setup.cleanup()
 
-	baseline := pusherLoopGoroutines()
+	// 15s, not less: on 2-4 vCPU race-instrumented runners under the full
+	// suite's parallel load, loop exit and final scheduling can lag seconds.
+	const loopExitDeadline = 15 * time.Second
 
 	const cycles = 8
-	for range cycles {
+	for cycle := range cycles {
 		if err := setup.dash.Start(t.Context()); err != nil {
-			t.Fatalf("dashboard start: %v", err)
+			t.Fatalf("cycle %d: dashboard start: %v", cycle, err)
 		}
 
-		// Give the loop goroutine time to schedule (and start ticking)
-		// before shutting it down again, so a fixed Shutdown always has a
-		// live loop to reap and the per-cycle deltas are meaningful.
-		time.Sleep(20 * time.Millisecond)
+		loopDone := setup.dash.PusherLoopExit()
+		if loopDone == nil {
+			t.Fatalf("cycle %d: Start stored no pusher", cycle)
+		}
 
 		setup.dash.Shutdown()
 
-		time.Sleep(20 * time.Millisecond)
-	}
-
-	// 15s, not 5s: on 2-4 vCPU race-instrumented runners under the full
-	// suite's parallel load (~350 fixtures), exited-loop reaping and final
-	// scheduling can lag multiple seconds (run 43061375783: baseline 0,
-	// now 4, at 5.35s). A real +8 leak is permanent, so only the deadline
-	// grows — the slack stays sibling-noise-sized.
-	const settleDeadline = 15 * time.Second
-
-	deadline := time.Now().Add(settleDeadline)
-	for {
-		now := pusherLoopGoroutines()
-		if now <= baseline+2 {
-			return
-		}
-		if time.Now().After(deadline) {
-			if stacks := pusherLoopStacks(); stacks != "" {
-				t.Logf("surviving pusher-loop goroutine stacks (diagnostic):\n%s", stacks)
-			}
-
+		select {
+		case <-loopDone:
+		case <-time.After(loopExitDeadline):
+			t.Logf("surviving pusher-loop goroutine stacks (diagnostic):\n%s", pusherLoopStacks())
 			t.Fatalf(
-				"push loop goroutines after %d Start/Shutdown cycles: baseline %d, now %d — loops leak across Shutdown (issue #14)",
-				cycles,
-				baseline,
-				now,
+				"cycle %d: push loop still running %s after Shutdown (issue #14)",
+				cycle,
+				loopExitDeadline,
 			)
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
 }

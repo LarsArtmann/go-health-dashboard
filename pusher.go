@@ -53,6 +53,10 @@ type pusher struct {
 	// (the caller owns that ctx, so Shutdown must not cancel it directly),
 	// and Shutdown releases the child to end the loop (issue #14).
 	cancel context.CancelFunc
+	// loopDone is closed when the push loop goroutine has returned, so a
+	// test can wait on THIS pusher's loop exit instead of a process-wide
+	// goroutine count that sibling fixtures pollute.
+	loopDone chan struct{}
 	// dropTotal counts SSE patches dropped because a subscriber's buffer
 	// was full. The broadcaster fires the hook once per FULL subscriber
 	// per broadcast, so this counts (client, broadcast) pairs — N slow
@@ -103,6 +107,8 @@ func newPusher(d *Dashboard) *pusher {
 
 // start runs the push loop until ctx is cancelled, then closes the broadcaster.
 func (p *pusher) start(ctx context.Context) {
+	defer close(p.loopDone)
+
 	p.broadcast()
 
 	ticker := time.NewTicker(p.interval)

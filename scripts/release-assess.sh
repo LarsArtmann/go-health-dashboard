@@ -11,12 +11,16 @@
 #      feat/fix/perf are consumer-facing; chore/docs/test/ci are not
 #   3. whether templ-GENERATED files carry drift with no source behind it
 #      (the "templ files net-zero vs tag" trap from the 2026-11-05 verdict)
-#   4. the [Unreleased] CHANGELOG state (real entries vs "Nothing yet.")
+#   4. the [Unreleased] CHANGELOG state (real entries vs "Nothing yet."),
+#      counted per subsection: a SECOND release signal, because the
+#      auto-commit daemon lands every change as an uninformative "chore"
 #   5. last master CI conclusion + release/draft state (gh; skipped offline)
 #
 # Verdict (printed as a table, exit 0 = cut warranted, exit 1 = not):
-#   - any feat/fix/perf in the delta  -> CUT (suggested version per bump rule)
-#   - chore/docs-only delta           -> NO CUT (standing default: chores
+#   - any feat/fix/perf commit, or any real [Unreleased] entry
+#                                      -> CUT (higher of the two levels)
+#   - chore/docs-only delta AND placeholder-only changelog
+#                                      -> NO CUT (standing default: chores
 #     batch into the next consumer-facing cut; revisit via plan g1/M26)
 #   - empty delta                     -> NO CUT
 #
@@ -96,6 +100,18 @@ else
 	warn "[Unreleased] holds only placeholders"
 fi
 
+# 4b. The changelog is a SECOND, independent release signal. Commit prefixes
+# alone misread a repo whose auto-commit daemon lands every change as
+# "chore: auto-commit N changed file(s)" (2026-12-04: a minor's worth of
+# Added entries read as a patch cut). Count entries per Keep-a-Changelog
+# subsection; the verdict takes the HIGHER level of the two signals.
+cl_added=$(printf '%s\n' "$unreleased" | awk '/^### /{s=$2} s=="Added" && /^- / && !/Nothing yet\./{n++} END{print n+0}')
+cl_changed=$(printf '%s\n' "$unreleased" | awk '/^### /{s=$2} s=="Changed" && /^- / && !/Nothing yet\./{n++} END{print n+0}')
+cl_fixed=$(printf '%s\n' "$unreleased" | awk '/^### /{s=$2} s=="Fixed" && /^- / && !/Nothing yet\./{n++} END{print n+0}')
+cl_removed=$(printf '%s\n' "$unreleased" | awk '/^### /{s=$2} s=="Removed" && /^- / && !/Nothing yet\./{n++} END{print n+0}')
+info "[Unreleased] by subsection: Added=$cl_added Changed=$cl_changed Fixed=$cl_fixed Removed=$cl_removed"
+[ "$cl_removed" -gt 0 ] && warn "Removed entries present — check for a breaking (major) bump yourself"
+
 # 5. Remote state (best-effort — offline triage stays useful).
 if command -v gh >/dev/null 2>&1; then
 	last_run=$(gh run list --branch master --limit 1 --json conclusion,displayTitle --jq '.[0] | "\(.conclusion): \(.displayTitle)"' 2>/dev/null || true)
@@ -115,19 +131,37 @@ else
 	warn "gh not available — remote state unchecked"
 fi
 
-# Verdict + suggested version (0.x convention: feat/perf -> minor, fix -> patch).
-echo
+# Verdict + suggested version (0.x convention: Added/feat/perf -> minor,
+# Fixed/fix -> patch). Levels: 0 none, 1 patch, 2 minor; the higher of the
+# commit-prefix signal and the changelog signal wins.
+commit_level=0
 if [ "$facing_n" -gt 0 ]; then
+	commit_level=1
 	if printf '%s' "$facing" | grep -qE '^(feat|perf)(\(|:|!)'; then
-		suggested=$(printf '%s' "$tag" | awk -F. '{printf "v%d.%d.0", $1, $2+1}')
-		bump="minor (feat/perf present)"
-	else
-		suggested=$(printf '%s' "$tag" | awk -F. '{printf "v%d.%d.%d", $1, $2, $3+1}')
-		bump="patch (fix-only)"
+		commit_level=2
 	fi
-	echo "VERDICT: CUT WARRANTED — $bump; suggested $suggested (confirm the level yourself)"
-	exit 0
+fi
+changelog_level=0
+if [ "$((cl_added + cl_changed))" -gt 0 ]; then
+	changelog_level=2
+elif [ "$cl_fixed" -gt 0 ]; then
+	changelog_level=1
+fi
+level=$((commit_level > changelog_level ? commit_level : changelog_level))
+
+echo
+if [ "$level" -eq 0 ]; then
+	echo "VERDICT: NO CUT — chore/docs-only delta ($internal_n commits) and only placeholder changelog entries; batch into the next consumer-facing cut (standing default, plan g1/M26 pending)"
+	exit 1
 fi
 
-echo "VERDICT: NO CUT — chore/docs-only delta ($internal_n commits); batch into the next consumer-facing cut (standing default, plan g1/M26 pending)"
-exit 1
+if [ "$level" -eq 2 ]; then
+	suggested=$(printf '%s' "$tag" | awk -F. '{printf "v%d.%d.0", $1, $2+1}')
+	echo "VERDICT: CUT WARRANTED — minor; suggested $suggested (Added/Changed entries: $((cl_added + cl_changed)), Fixed: $cl_fixed; feat/perf commits: yes=$([ "$commit_level" -eq 2 ] && echo 1 || echo 0))"
+else
+	suggested=$(printf '%s' "$tag" | awk -F. '{printf "v%d.%d.%d", $1, $2, $3+1}')
+	echo "VERDICT: CUT WARRANTED — patch; suggested $suggested (Fixed entries: $cl_fixed)"
+fi
+[ "$commit_level" -eq 0 ] && info "commit prefixes carry no feat/fix/perf (auto-commit daemon); the [Unreleased] changelog is the signal"
+echo "confirm the level yourself"
+exit 0

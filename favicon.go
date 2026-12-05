@@ -1,22 +1,12 @@
 package dashboard
 
 import (
-	"embed"
+	_ "embed"
 	"net/http"
 )
 
 //go:embed favicon.svg
-var faviconFS embed.FS
-
-// readFavicon returns the embedded brand mark.
-func readFavicon() []byte {
-	data, err := faviconFS.ReadFile("favicon.svg")
-	if err != nil {
-		panic("dashboard: embedded favicon.svg is missing: " + err.Error())
-	}
-
-	return data
-}
+var faviconSVG []byte
 
 // FaviconHandler returns an http.HandlerFunc that serves the dashboard's
 // brand mark (the embedded favicon variant) as an SVG image. Register it at
@@ -25,7 +15,7 @@ func readFavicon() []byte {
 // title, so tab identity, header identity, and downstream tile logos stay
 // one mark.
 func (d *Dashboard) FaviconHandler() http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		newStaticAsset("image/svg+xml", readFavicon()).serve(w, r)
-	}
+	asset := newStaticAsset("image/svg+xml", faviconSVG)
+
+	return asset.serve
 }
