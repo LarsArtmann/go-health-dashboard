@@ -17,6 +17,20 @@ forgetting.
 
 ### Added
 
+- Nothing yet.
+
+### Changed
+
+- Nothing yet.
+
+### Fixed
+
+- Nothing yet.
+
+## [0.14.0] - 2026-12-05
+
+### Added
+
 - **One probe read per render (`ViewReader`, 2026-12-02)** — probes that
   implement the optional `ReadView() (health.Response,
   map[string]health.Status)` capability (go-health's federation `Prober`
@@ -1817,3 +1831,4 @@ did not exist at `01277d3`.*
 [0.2.0]: https://github.com/LarsArtmann/go-health-dashboard/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/LarsArtmann/go-health-dashboard/compare/01277d3...v0.1.0
 [0.1.0-alpha]: https://github.com/LarsArtmann/go-health-dashboard/commit/01277d35044e4a71b8f309d0ebc48f0972d5f596
+[0.14.0]: https://github.com/LarsArtmann/go-health-dashboard/compare/v0.13.3...v0.14.0

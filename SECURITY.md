@@ -9,6 +9,7 @@ section for the rare behavior changes).
 
 | Version | Supported        |
 | ------- | ---------------- |
+| 0.14.x  | Yes              |
 | 0.13.x  | Yes              |
 | 0.12.x  | Yes              |
 | < 0.12  | No — please bump |
@@ -48,4 +49,4 @@ do not test against deployments you do not own.
 
 ---
 
-_Maintained with [securitymd](https://github.com/LarsArtmann/securitymd). Last updated: 2026-11-12._
+_Maintained with [securitymd](https://github.com/LarsArtmann/securitymd). Last updated: 2026-12-05._
