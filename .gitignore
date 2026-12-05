@@ -58,11 +58,7 @@ workflow-audit-log.*
 
 ## Reports and coverage
 /coverage
-reports/*
-!reports/dupl/
-reports/dupl/*
-!reports/dupl/baseline.art-dupl.json
-!reports/dupl/2026-10-25_art-dupl-baseline.txt
+reports/
 
 ## Go
 *.test
