@@ -133,12 +133,34 @@
 # in one change.
 #
 # Re-audited + ADOPTED 2026-12-06 on templ-components v1.28.0 + templ
-# v0.3.1118 + go-datastar v0.7.0 / static v0.8.0 (PR #39, dependabot
-# group): full unit suite including the headless-browser suite green on
-# the bumped set; golden drift is whitespace only (two inter-element
-# spaces from the v0.3.1118 generator, visually none); SDK bundle bytes
-# re-pinned (33538 -> 33553). Embedded stylesheet rebuilt for the
-# v1.28.0 class surface in the same change.
+# v0.3.1118 + go-datastar v0.7.0 / static v0.8.0. The bump merged as
+# PR #41, replacing the red Dependabot PR #39; the upstream tags
+# templ-components v1.28.0 and go-datastar/static v0.8.0 have no
+# GitHub Release objects, so the evidence is the module-cache source
+# diff plus upstream's own CHANGELOG.md inside the templ-components
+# module (most of the bump is filed there under the 1.27.1 and
+# 1.27.2 headings). Verdict: v1.28.0 changes no element, attribute,
+# class, ARIA attribute or script in anything this page renders;
+# the 7 goldens differ from the v1.27.0 set only by two spaces
+# inside the StatCard grid (one after the grid's opening tag, one
+# between the first two StatCards), emitted by this repo's own
+# templates regenerated with templ v0.3.1118. Changed upstream but
+# neutral for this page: feedback styles now resolve through
+# tone.For (byte-equal for the tones used here); accent tokens are
+# emitted (this page uses semantic tones only, zero accent classes
+# in goldens and assets/css/dashboard.css); the Badge body moved
+# into a child template (Dot is false on every badge here); StatCard
+# interactive attributes apply only with Href/HxGet (none here); the
+# Grid element was extracted (fixed GridCols3/2 here); Sparkline
+# gained options (all off here); linked Table rows changed (rows
+# here carry no Href); utils.ScriptComponent now errors on a literal
+# closing script tag (no rendered script body contains one).
+# go-datastar v0.7.0 only refactors option plumbing and its script
+# handler (no change to the SSE patch markup). The one behaviour
+# change: the self-hosted /health/datastar.js route serves Datastar
+# 1.0.4 instead of 1.0.3 (33,553 bytes, the sha pinned below). Not
+# verified by that audit: nothing was built or run during it;
+# "suite green" is the claim of the PR's CI run.
 #
 # CEREMONY RULE: if you bump any of these dependencies, update the pins
 # in this file IN THE SAME CHANGE and re-run the browser suite. A bump

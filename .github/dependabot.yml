@@ -23,19 +23,21 @@ updates:
           - version-update:semver-major
           - version-update:semver-minor
     groups:
-      minor-and-patch:
-        update-types:
-          - minor
-          - patch
       # The UI family must move as ONE change: AGENTS.md requires every UI
       # bump to ship with a green browser suite and a same-change pin-guard
       # update, so templ-components/go-datastar/go-sse land together (the
       # * patterns cover the submodule modules like templ-components/utils).
+      # Order matters: a dependency joins the first matching group, so this
+      # block precedes minor-and-patch (PR #39 swept the UI bumps into it).
       ui-family:
         patterns:
           - "github.com/larsartmann/templ-components*"
           - "github.com/larsartmann/go-datastar*"
           - "github.com/larsartmann/go-sse"
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -52,7 +54,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-  - package-ecosystem: docker
+  # The root docker entry above covers the Dockerfile base image; this
+  # compose entry proposes updates for the digest-pinned prometheus and
+  # grafana images in deploy/docker-compose.yml. (The former docker entry
+  # for /deploy failed every week with dependency_file_not_found.)
+  - package-ecosystem: docker-compose
     directory: /deploy
     schedule:
       interval: weekly
