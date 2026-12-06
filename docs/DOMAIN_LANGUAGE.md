@@ -173,6 +173,7 @@ the pusher's atomic counter. Returns 0 when the pusher has not been started.
 | `/health`             | HTML dashboard (or JSON via Accept)      | text/html or JSON                    |
 | `/health/sse`         | SSE patch stream                         | text/event-stream                    |
 | `/favicon.svg`        | Dashboard favicon                        | image/svg+xml                        |
+| `/health/app.css`     | Embedded stylesheet (see below)          | text/css                             |
 | `/health/metrics`     | Prometheus exposition (opt-in)           | text/plain                           |
 | `/health/trend`       | History samples + transitions (opt-in)   | application/json                     |
 | `/health/export`      | History export, JSON/CSV/NDJSON (opt-in) | application/json, text/csv, x-ndjson |
@@ -181,6 +182,14 @@ the pusher's atomic counter. Returns 0 when the pusher has not been started.
 | `/healthz`            | Kubernetes liveness probe                | application/json                     |
 | `/readyz`             | Kubernetes readiness probe               | application/json                     |
 | `/startupz`           | Kubernetes startup probe                 | application/json                     |
+
+### Embedded stylesheet
+
+The precompiled Tailwind v4 stylesheet (`assets/css/dashboard.css`) compiled
+into the binary and served at `Routes.CSS`. The zero-config page links it
+instead of the Tailwind Play CDN, so it needs no third-party origin and no
+inline styles; an empty route removes the link, and `WithCSSPath` replaces
+the stylesheet with a consumer-supplied one.
 
 ## Presentation Terms (0.7.x UI)
 

@@ -1071,8 +1071,11 @@ func browserStaticHandlers(t *testing.T, s *probeSetup) {
 // browserStaticHandlers, for tests that register them on a bare mux.
 func browserStaticCSS(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/css")
-	// The harness deliberately ships NO preflight [hidden] rule: production
-	// compiled CSS doesn't include one either, and Tailwind display utilities
+	// The harness deliberately ships NO preflight [hidden] rule so the
+	// display-class mechanism is exercised on its own (issue #31 — the
+	// compensating rule this file once carried masked exactly that bug; the
+	// embedded Tailwind v4 stylesheet does carry one, TestBrowser_EmbeddedStylesheetApplies
+	// covers that setup). Tailwind display utilities
 	// beat the UA stylesheet's [hidden] rule regardless (issue #31 — the
 	// compensating rule this file once carried masked exactly that bug).
 	// Elements that must hide carry the hidden class; the connection pill

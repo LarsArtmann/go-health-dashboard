@@ -5,6 +5,7 @@ type Routes struct {
 	Dashboard string // HTML dashboard page (default: /health)
 	SSE       string // SSE push endpoint for real-time updates (default: /health/sse)
 	Favicon   string // SVG favicon endpoint (default: /favicon.svg)
+	CSS       string // Embedded precompiled Tailwind stylesheet (default: /health/app.css; empty disables the route and the page's stylesheet link)
 	Liveness  string // Kubernetes liveness probe — JSON (default: /healthz)
 	Readiness string // Kubernetes readiness probe — JSON (default: /readyz)
 	Startup   string // Kubernetes startup probe — JSON (default: /startupz)
@@ -32,6 +33,7 @@ func DefaultRoutes() Routes {
 		Dashboard:  "/health",
 		SSE:        "/health/sse",
 		Favicon:    "/favicon.svg",
+		CSS:        "/health/app.css",
 		Liveness:   "/healthz",
 		Readiness:  "/readyz",
 		Startup:    "/startupz",

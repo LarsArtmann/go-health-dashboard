@@ -106,6 +106,7 @@ builds a probe from a plain function — use it with `dashboard.New` +
 | `/health`             | GET    | text/html or application/json | HTML dashboard (default) or JSON health response (Accept: application/json). JSON returns 503 when critical services fail |
 | `/health/sse`         | GET    | text/event-stream             | SSE endpoint (Datastar patch protocol)                                                                                    |
 | `/favicon.svg`        | GET    | image/svg+xml                 | SVG brand mark (embedded favicon; also rendered beside the page title)                                                    |
+| `/health/app.css`     | GET    | text/css                      | Embedded precompiled Tailwind stylesheet for the page (skipped when `WithCSSPath` is set or `Routes.CSS` is empty)        |
 | `/health/metrics`     | GET    | text/plain                    | Prometheus exposition with latency histogram (only when `WithMetrics(true)`)                                              |
 | `/health/trend`       | GET    | application/json              | Status history + transitions (only when `WithTrend`)                                                                      |
 | `/health/export`      | GET    | application/json or text/csv  | History export, `?format=csv` or `Accept: text/csv` (only when `WithTrend`)                                               |
@@ -132,7 +133,7 @@ dash := dashboard.New(probe,
     // dashboard.WithPushMode(dashboard.PushAlways),            // Push on every tick
     dashboard.WithNonce("abc123"),                             // CSP nonce for script tags
     dashboard.WithNonceExtractor(httputil.NonceFromRequest),   // Per-request nonce (takes precedence; v0.2.0)
-    dashboard.WithCSSPath("/static/app.css"),                  // Compiled CSS (replaces Tailwind CDN)
+    dashboard.WithCSSPath("/static/app.css"),                  // Your own stylesheet (overrides the embedded one)
     dashboard.WithHeartbeatInterval(30*time.Second),           // SSE keepalive interval (default 15s)
     dashboard.WithMaxSSEConnections(100),                      // Max concurrent SSE clients (0 = unlimited)
     dashboard.WithRetryInterval(2*time.Second),                // SSE reconnection delay (browser retry field)
@@ -668,10 +669,10 @@ Degraded screenshot captured by `screenshot_test.go`
 ## Content-Security-Policy
 
 The served HTML is CSP-clean: every inline script carries the configured
-nonce, and there are no `<style>` blocks or inline `style=` attributes. With
-`WithCSSPath` (compiled CSS, no Tailwind Play CDN) the page needs **no
-`style-src 'unsafe-inline'`** — verified at runtime by a headless-Chromium
-test under a strict policy.
+nonce, and there are no `<style>` blocks or inline `style=` attributes. The
+page needs **no `style-src 'unsafe-inline'`** — it links a same-origin
+stylesheet, never the Tailwind Play CDN — verified at runtime by a
+headless-Chromium test under a strict policy.
 
 The Datastar SDK compiles its `data-*` expressions with the `Function`
 constructor, so `script-src` needs `'unsafe-eval'` alongside the nonce.
@@ -697,16 +698,20 @@ object-src 'none';
 base-uri 'self';
 ```
 
-If you keep the Tailwind Play CDN (no `WithCSSPath`), that script injects a
-generated `<style>` element at runtime and therefore additionally requires
-`style-src 'unsafe-inline'`.
+The stylesheet is the library's own: the binary embeds a precompiled Tailwind
+v4 stylesheet (every class the page and its SSE patches can render) and
+serves it itself at `Routes.CSS` (default `/health/app.css`; `RegisterRoutes`
+wires it, `WithBasePath`/`WithRoutes` move it, an empty route removes the
+link). Nothing is fetched from a third party. `WithCSSPath` replaces it with
+a stylesheet you compile and host yourself.
 
 ### The two integration failure signatures
 
-**Unstyled page (all or parts).** The dashboard emits Tailwind utility
-classes only; it ships no stylesheet. Your build must compile them into the
-CSS you pass to `WithCSSPath`. Tailwind scans YOUR sources, not the module
-cache — expose the class strings with an `@source` directive pointing at a
+**Unstyled page (all or parts).** Zero-config, the dashboard serves its own
+embedded stylesheet at `Routes.CSS` — it is registered by `RegisterRoutes`,
+so registering only `Handler()` leaves the page without it. With
+`WithCSSPath` the stylesheet is yours: the dashboard emits Tailwind utility
+classes only, and Tailwind scans YOUR sources, not the module cache — expose the class strings with an `@source` directive pointing at a
 templ-components sibling checkout, a vendored copy, or a class manifest
 copied from the module (the `dnsblockd` `library-classes.txt` pattern), then
 run `tc doctor` (templ-components' CLI) to diagnose the pipeline. If the

@@ -291,6 +291,18 @@
               GOEXPERIMENT=jsonv2 go build ./...
             '';
 
+            # Rebuilds the embedded Tailwind stylesheet the library serves
+            # at Routes.CSS. The script scans the templ-components packages
+            # this repo imports: inside the store there is no Go module cache,
+            # so the package sources come from the flake's own vendored module
+            # tree (the same pinned versions the binary is built against).
+            css =
+              mkApp "css" "Rebuild the embedded Tailwind stylesheet (assets/css/dashboard.css)"
+                [ pkgs.tailwindcss_4 ]
+                ''
+                  TEMPL_COMPONENTS_DIR=${config.packages.health-hub.goModules}/github.com/larsartmann/templ-components bash scripts/build-css.sh
+                '';
+
             vet = mkApp "vet" "Run go vet over all packages" [ goPkg ] ''
               GOEXPERIMENT=jsonv2 go vet ./...
             '';

@@ -167,14 +167,17 @@ type viewModel struct {
 	// past half, critical past the whole interval. Derived at build time so
 	// HTML and SSE patches agree and goldens stay deterministic. The tile
 	// keeps its metrics blue — the value text carries the judgment.
-	LatencyTone   latencyTone
-	Groups        []checkGroup
-	SSEURL        string
-	FaviconURL    string
-	CSSPath       string
-	DatastarSrc   string
-	DatastarNonce string
-	TailwindNonce string
+	LatencyTone latencyTone
+	Groups      []checkGroup
+	SSEURL      string
+	FaviconURL  string
+	CSSPath     string
+	// EmbeddedCSSURL is the route serving the embedded precompiled
+	// stylesheet (Routes.CSS). Empty when the route is disabled or
+	// CSSPath overrides it — the page then links no embedded stylesheet.
+	EmbeddedCSSURL string
+	DatastarSrc    string
+	DatastarNonce  string
 	// History holds recent overall-status samples for the trend sparkline
 	// (pass=1, warn=0.5, fail=0, oldest first). Nil when the trend is
 	// disabled (default) or no samples recorded yet.

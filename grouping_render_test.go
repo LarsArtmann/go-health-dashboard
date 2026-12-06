@@ -87,7 +87,7 @@ func TestWithNoDatastarRuntime_OmitsSDKDependentUI(t *testing.T) {
 // its label. Pure Tailwind variants on our own markup (no stylesheet, no
 // script), so SSE patches carry the identical classes. The visual side is
 // covered by TestBrowser_MobileViewport against the harness CSS stub; the
-// real Tailwind pipeline (Play CDN or consumer build) is the generator of
+// real Tailwind pipeline (the embedded stylesheet or a consumer build) is the generator of
 // these utilities by construction of the class names.
 func TestMobileRowStacking_Markup(t *testing.T) {
 	t.Parallel()

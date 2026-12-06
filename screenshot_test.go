@@ -185,8 +185,8 @@ func provideBattery(i do.Injector, name string, fn func(context.Context) error) 
 // writes a PNG to out. Skipped when envVar is unset: screenshot capture is
 // a manual documentation tool.
 //
-// The Tailwind Play CDN is used on purpose so the capture needs no CSS
-// build. The theme is pinned via same-origin localStorage before the
+// The page's own embedded stylesheet is used, so the capture needs no CSS
+// build and no network. The theme is pinned via same-origin localStorage before the
 // dashboard loads, mirroring the UI's own persistence.
 func captureThemeScreenshot(t *testing.T, envVar, theme, out string) {
 	t.Helper()

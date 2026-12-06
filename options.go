@@ -443,10 +443,22 @@ func WithRoutes(routes Routes) Option {
 }
 
 // WithCSSPath sets the URL path to a compiled CSS stylesheet. When set, the
-// dashboard uses a <link> tag instead of the Tailwind Play CDN <script> tag.
-// Use this in production to avoid the runtime overhead of the CDN.
+// dashboard links that stylesheet instead of its own embedded precompiled
+// Tailwind stylesheet (served at Routes.CSS). Use this to ship a stylesheet
+// compiled from your own sources or to host the page's CSS on a CDN.
 func WithCSSPath(path string) Option {
 	return func(c *Config) { c.CSSPath = path }
+}
+
+// embeddedCSSURL is the stylesheet URL the zero-config page links: the
+// embedded stylesheet's route, or empty when a consumer stylesheet
+// (WithCSSPath) takes over or the route is disabled.
+func (c *Config) embeddedCSSURL() string {
+	if c.CSSPath != "" {
+		return ""
+	}
+
+	return c.Routes.CSS
 }
 
 // WithDatastarSrc sets a self-hosted URL for the Datastar SDK script. When
@@ -542,6 +554,10 @@ func (c *Config) resolveRoutes() {
 
 	if r.DatastarJS != "" {
 		out.DatastarJS = prefix + r.DatastarJS
+	}
+
+	if r.CSS != "" {
+		out.CSS = prefix + r.CSS
 	}
 
 	if r.Healthz != "" {

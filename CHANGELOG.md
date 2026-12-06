@@ -17,7 +17,7 @@ forgetting.
 
 ### Added
 
-- Nothing yet.
+- The zero-config dashboard no longer loads Tailwind from the Play CDN: the library embeds a precompiled Tailwind v4 stylesheet (`assets/css/dashboard.css`, rebuilt with `nix run .#css` or `scripts/build-css.sh`) and serves it itself at the new `Routes.CSS` (default `/health/app.css`, honored by `WithRoutes`/`WithBasePath`/`RegisterRoutes`, ETag/304 like the other embedded assets). The page needs no third-party origin and no `style-src 'unsafe-inline'`; `WithCSSPath` still replaces it with a consumer-supplied stylesheet. A render-coverage test pins that every class the page and its SSE patches emit has a rule in the embedded stylesheet, and a browser test verifies the computed styles under the self-hosted setup.
 
 ### Changed
 
