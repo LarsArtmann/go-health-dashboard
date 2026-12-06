@@ -326,8 +326,8 @@ formatted after generation).
   user-data-dir, and Chrome 156's `LocalNetworkAccessChecks` feature gate.
   Do not "fix" a hang by raising the timeout.
 - **Bisect wall `071c251..HEAD`** — 24 auto-daemon mid-edit commits do not compile (immutable history); `git bisect skip` them — classes + list: `docs/gotchas.md`, `docs/status/archived/2026-09-04_19-15_bisectability-audit.md`.
-- **UI dependencies are pinned and guarded** — templ-components v1.27.0
-  (root/datastar/utils/icons) + go-datastar v0.6.2 / static v0.6.1;
+- **UI dependencies are pinned and guarded** — templ-components v1.28.0
+  (root/datastar/utils/icons) + go-datastar v0.7.0 / static v0.8.0 (adopted 2026-12-06 with templ v0.3.1118; guard audit history in the script);
   `scripts/check-ui-pins.sh` (CI Build+Test steps) fails loudly on any
   movement — undocumented sweeps have landed ten times (ninth: the
   2026-10-15 daemon climb to v1.23.0, re-audited 2026-10-25 with a 19/19
