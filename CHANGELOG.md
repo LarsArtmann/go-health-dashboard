@@ -17,6 +17,20 @@ forgetting.
 
 ### Added
 
+- Nothing yet.
+
+### Changed
+
+- Nothing yet.
+
+### Fixed
+
+- Nothing yet.
+
+## [0.15.0] - 2026-12-06
+
+### Added
+
 - The zero-config dashboard no longer loads Tailwind from the Play CDN: the library embeds a precompiled Tailwind v4 stylesheet (`assets/css/dashboard.css`, rebuilt with `nix run .#css` or `scripts/build-css.sh`) and serves it itself at the new `Routes.CSS` (default `/health/app.css`, honored by `WithRoutes`/`WithBasePath`/`RegisterRoutes`, ETag/304 like the other embedded assets). The page needs no third-party origin and no `style-src 'unsafe-inline'`; `WithCSSPath` still replaces it with a consumer-supplied stylesheet. A render-coverage test pins that every class the page and its SSE patches emit has a rule in the embedded stylesheet, and a browser test verifies the computed styles under the self-hosted setup.
 
 ### Changed
@@ -1811,7 +1825,7 @@ did not exist at `01277d3`.*
   Replaced by `fingerprintChecks` which sorts keys before concatenating
   (`status.go:215`)
 
-[Unreleased]: https://github.com/LarsArtmann/go-health-dashboard/compare/v0.13.3...HEAD
+[Unreleased]: https://github.com/LarsArtmann/go-health-dashboard/compare/v0.14.0...HEAD
 [0.13.3]: https://github.com/LarsArtmann/go-health-dashboard/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/LarsArtmann/go-health-dashboard/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/LarsArtmann/go-health-dashboard/compare/v0.13.0...v0.13.1
@@ -1837,3 +1851,4 @@ did not exist at `01277d3`.*
 [0.1.0]: https://github.com/LarsArtmann/go-health-dashboard/compare/01277d3...v0.1.0
 [0.1.0-alpha]: https://github.com/LarsArtmann/go-health-dashboard/commit/01277d35044e4a71b8f309d0ebc48f0972d5f596
 [0.14.0]: https://github.com/LarsArtmann/go-health-dashboard/compare/v0.13.3...v0.14.0
+[0.15.0]: https://github.com/LarsArtmann/go-health-dashboard/compare/v0.14.0...v0.15.0
