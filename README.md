@@ -570,12 +570,22 @@ Tested version matrix (`go.mod` is the live source of truth):
 | Dependency       | Version | Note                                                                                                                                                              |
 | ---------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | go-health        | v0.11.0 | aggregate needs v0.1.0+; per-check metadata v0.2.0+; federation, `SourceStatuses`, `StatusOff`, `StatusSince` all in; `ReadView` (one-pass render) needs v0.11.0+ |
-| templ-components | v1.27.0 | pinned — CI guard + browser-suite re-audit on bumps; paired with templ ≥ v0.3.1100 (generator + runtime)                                                          |
-| go-datastar      | v0.6.2  | audited SDK bundle; needs CSP `unsafe-eval` (`static` v0.6.1 for embedded serving)                                                                                |
-| go-sse           | v0.6.2  | requires `GOEXPERIMENT=jsonv2`                                                                                                                                    |
+| templ-components | v1.28.0 | pinned — CI guard + browser-suite re-audit on bumps; paired with templ ≥ v0.3.1118 (generator + runtime)                                                          |
+| go-datastar      | v0.7.0  | audited SDK bundle; needs CSP `unsafe-eval` (`static` v0.8.0 for embedded serving)                                                                                |
+| go-sse           | v0.7.0  | requires `GOEXPERIMENT=jsonv2`                                                                                                                                    |
 
 ## Upgrading
 
+- **To v0.15.0:** the zero-config page no longer loads Tailwind from the
+  Play CDN: the library embeds a precompiled Tailwind v4 stylesheet and
+  serves it at `Routes.CSS` (default `/health/app.css`), honored by
+  `WithRoutes`, `WithBasePath` and `RegisterRoutes`; `WithCSSPath` still
+  replaces it with a consumer-compiled stylesheet. If you compile your own
+  stylesheet from templ-components classes, rebuild it against
+  templ-components v1.28.0 (the class surface moved), which pairs with templ
+  v0.3.1118 in go.mod and in the generator (`go tool templ generate`); the UI
+  dependency set moved to go-datastar v0.7.0 (static v0.8.0). Behavior is
+  otherwise unchanged (the golden drift is whitespace only).
 - **To v0.10.0:** display-only and opt-in. The dashboard renders the serving
   replica's instance ID when go-health's `WithInstanceID` is set (public
   mode drops the card); `Routes.Healthz` can opt into go-health's
