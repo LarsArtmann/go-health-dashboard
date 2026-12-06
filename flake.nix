@@ -271,6 +271,8 @@
               pkgs.govulncheck
               pkgs.gosec
               pkgs.shellcheck
+              # tailwindcss_4: the same pinned binary `nix run .#css` uses, so `nix develop -c bash scripts/build-css.sh` reproduces the committed stylesheet byte for byte (a host tailwindcss of another version emits differently ordered CSS).
+              pkgs.tailwindcss_4
               # shfmt: scripts/check-shell.sh enforces the style BuildFlow's
               # shell format lane writes (pre-push gate 13).
               pkgs.shfmt

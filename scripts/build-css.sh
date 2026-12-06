@@ -8,10 +8,14 @@
 #   nix develop -c bash scripts/build-css.sh
 #
 # Sources scanned: the repo-root *.templ and *.go (non-test) files, plus the
-# templ-components packages this repo imports. The package directories are
-# resolved from the Go module cache; a flake app (which has no module cache)
-# points TEMPL_COMPONENTS_DIR at a vendor-style copy of
-# github.com/larsartmann/templ-components/<package> instead.
+# templ-components packages this repo imports. Both build paths (the flake
+# app `nix run .#css` and `nix develop -c bash scripts/build-css.sh`) run
+# this script with the same pinned tailwindcss_4 from the flake, so the
+# output matches the committed stylesheet byte for byte; the paths differ
+# only in where the templ-components sources come from (flake app: a
+# vendor-style copy of github.com/larsartmann/templ-components/<package>
+# under TEMPL_COMPONENTS_DIR, since the store has no module cache; devShell:
+# the Go module cache via go list).
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -19,7 +23,7 @@ input="$root/assets/css/dashboard.in.css"
 output="$root/assets/css/dashboard.css"
 
 if ! command -v tailwindcss >/dev/null 2>&1; then
-	echo "build-css: tailwindcss not on PATH (flake: nix run .#css; devShell: use the system binary)" >&2
+	echo "build-css: tailwindcss not on PATH (both paths supply the flake's pinned tailwindcss_4: nix run .#css or nix develop -c bash scripts/build-css.sh)" >&2
 	exit 1
 fi
 
