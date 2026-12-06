@@ -172,7 +172,6 @@ templ dashboardHead(data viewModel) {
 	} else {
 		@datastar.SDKScript(datastar.SDKScriptProps{
 			BaseProps: utils.BaseProps{Nonce: data.DatastarNonce},
-			Version:   datastar.DatastarVersion1_0_3,
 		})
 	}
 	if data.CSSPath == "" && data.EmbeddedCSSURL != "" {
@@ -397,7 +396,7 @@ templ groupRows(group checkGroup, ev evidenceSummary) {
 // expression (rowFilterExpr) and the chips' own active styling
 // (data-class object) react to, and data-attr keeps aria-pressed truthful.
 // The event attribute MUST be the colon-keyed data-on:click — the pinned
-// Datastar v1.0.3 bundle splits plugin keys on ':' only and silently
+// Datastar bundle splits plugin keys on ':' only and silently
 // ignores the hyphen form (empirically proven: a static module-loaded probe
 // page wired data-on:click and signal assignment end to end while
 // data-on-click never fired). All wiring is declarative data-* markup:

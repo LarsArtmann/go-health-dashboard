@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	dstarstatic "github.com/larsartmann/go-datastar/static"
 	dashboard "github.com/larsartmann/go-health-dashboard"
 )
 
@@ -241,8 +242,8 @@ func TestCSP_WithoutDatastarSrcUsesCDN(t *testing.T) {
 		t.Error("Datastar CDN script should be rendered when DatastarSrc is not set")
 	}
 
-	if !strings.Contains(body, "starfederation/datastar@1.0.3/bundles/datastar.js") {
-		t.Error("default Datastar CDN URL should point at the pinned Datastar bundle version")
+	if !strings.Contains(body, "starfederation/datastar@"+dstarstatic.Version+"/bundles/datastar.js") {
+		t.Errorf("Datastar CDN fallback must equal the embedded SDK bundle's version (want %s)", dstarstatic.Version)
 	}
 }
 
