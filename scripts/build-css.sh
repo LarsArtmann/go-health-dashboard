@@ -19,8 +19,8 @@ input="$root/assets/css/dashboard.in.css"
 output="$root/assets/css/dashboard.css"
 
 if ! command -v tailwindcss >/dev/null 2>&1; then
-  echo "build-css: tailwindcss not on PATH (flake: nix run .#css; devShell: use the system binary)" >&2
-  exit 1
+	echo "build-css: tailwindcss not on PATH (flake: nix run .#css; devShell: use the system binary)" >&2
+	exit 1
 fi
 
 # templ-components packages whose class strings reach the rendered page:
@@ -33,26 +33,26 @@ trap 'rm -rf "$work"' EXIT
 sources="$work/sources.css"
 
 {
-  cat "$input"
-  echo "@source \"$root/*.templ\";"
-  echo "@source \"$root/*.go\";"
-  echo "@source not \"$root/*_test.go\";"
-  echo "@source not \"$root/*_templ.go\";"
+	cat "$input"
+	echo "@source \"$root/*.templ\";"
+	echo "@source \"$root/*.go\";"
+	echo "@source not \"$root/*_test.go\";"
+	echo "@source not \"$root/*_templ.go\";"
 
-  for pkg in "${tc_packages[@]}"; do
-    if [[ -n "${TEMPL_COMPONENTS_DIR:-}" ]]; then
-      dir="$TEMPL_COMPONENTS_DIR/$pkg"
-    else
-      dir=$(go list -f '{{.Dir}}' "github.com/larsartmann/templ-components/$pkg")
-    fi
-    if [[ ! -d "$dir" ]]; then
-      echo "build-css: package directory not found for $pkg: $dir" >&2
-      exit 1
-    fi
-    echo "@source \"$dir\";"
-    echo "@source not \"$dir/*_test.go\";"
-    echo "@source not \"$dir/testdata\";"
-  done
+	for pkg in "${tc_packages[@]}"; do
+		if [[ -n "${TEMPL_COMPONENTS_DIR:-}" ]]; then
+			dir="$TEMPL_COMPONENTS_DIR/$pkg"
+		else
+			dir=$(go list -f '{{.Dir}}' "github.com/larsartmann/templ-components/$pkg")
+		fi
+		if [[ ! -d "$dir" ]]; then
+			echo "build-css: package directory not found for $pkg: $dir" >&2
+			exit 1
+		fi
+		echo "@source \"$dir\";"
+		echo "@source not \"$dir/*_test.go\";"
+		echo "@source not \"$dir/testdata\";"
+	done
 } >"$sources"
 
 tailwindcss --cwd "$root" -i "$sources" -o "$output" --minify
