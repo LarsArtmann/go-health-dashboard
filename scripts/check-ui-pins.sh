@@ -132,6 +132,14 @@
 # Chromium cannot load http(s)); a red there means revert pins + go.mod
 # in one change.
 #
+# Re-audited + ADOPTED 2026-12-06 on templ-components v1.28.0 + templ
+# v0.3.1118 + go-datastar v0.7.0 / static v0.8.0 (PR #39, dependabot
+# group): full unit suite including the headless-browser suite green on
+# the bumped set; golden drift is whitespace only (two inter-element
+# spaces from the v0.3.1118 generator, visually none); SDK bundle bytes
+# re-pinned (33538 -> 33553). Embedded stylesheet rebuilt for the
+# v1.28.0 class surface in the same change.
+#
 # CEREMONY RULE: if you bump any of these dependencies, update the pins
 # in this file IN THE SAME CHANGE and re-run the browser suite. A bump
 # without its guard update leaves CI red for every subsequent commit.
@@ -141,19 +149,19 @@
 # change that updates these pins and re-runs the browser suite.
 set -euo pipefail
 
-expected_templ_components="v1.27.0"
-expected_templ_components_datastar="v1.27.0"
-expected_templ_components_utils="v1.27.0"
-expected_templ_components_icons="v1.27.0"
-expected_go_datastar="v0.6.2"
-expected_go_datastar_static="v0.6.1"
+expected_templ_components="v1.28.0"
+expected_templ_components_datastar="v1.28.0"
+expected_templ_components_utils="v1.28.0"
+expected_templ_components_icons="v1.28.0"
+expected_go_datastar="v0.7.0"
+expected_go_datastar_static="v0.8.0"
 
 # The exact bytes of the pinned SDK bundle (go-datastar/static datastar.js).
 # Upstream pins the same sha in its own checksum_test.go; this is the
 # consumer-side belt-and-suspenders: even a same-version module-cache
 # anomaly cannot swap the bundle silently. Size is the coarse canary.
-expected_sdk_sha256="5d6b7794a50a83d82da962aec5e382f5ae83ac7afbc751f903f7a9c6bd433c65"
-expected_sdk_bytes="33538"
+expected_sdk_sha256="727844adfc825ee651fb93c544a2a739986f9a21820a94524b35f0cac470cf91"
+expected_sdk_bytes="33553"
 
 cd "$(dirname "$0")/.."
 

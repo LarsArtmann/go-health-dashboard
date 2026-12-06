@@ -21,7 +21,12 @@ forgetting.
 
 ### Changed
 
-- Nothing yet.
+- **UI dependency set adopted (2026-12-06)** — templ-components v1.28.0
+  (root, datastar, utils, icons), templ v0.3.1118, go-datastar v0.7.0 with
+  static v0.8.0. The full suite, headless-browser suite included, is green
+  on the bumped set; the rendered drift is whitespace only (two
+  inter-element spaces from the new generator). Consumers whose compiled
+  CSS predates v1.28.0 should rebuild their stylesheet.
 
 ### Fixed
 
