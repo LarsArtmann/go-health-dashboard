@@ -153,8 +153,10 @@ templ View(data viewModel) {
 }
 
 // dashboardHead renders the head additions: the Datastar SDK script (self-
-// hosted when DatastarSrc is set, otherwise the jsdelivr CDN) and Tailwind
-// CSS via the Play CDN (when no compiled CSSPath is provided).
+// hosted when DatastarSrc is set, otherwise the jsdelivr CDN) and, when no
+// compiled CSSPath is provided, the link to the library's own embedded
+// precompiled Tailwind stylesheet (served at Routes.CSS). An empty route
+// renders no stylesheet link.
 templ dashboardHead(data viewModel) {
 	if data.Description != "" {
 		<meta name="description" content={ data.Description }/>
@@ -173,22 +175,8 @@ templ dashboardHead(data viewModel) {
 			Version:   datastar.DatastarVersion1_0_3,
 		})
 	}
-	if data.CSSPath == "" {
-		if data.TailwindNonce != "" {
-			<script nonce={ data.TailwindNonce } src="https://cdn.tailwindcss.com"></script>
-			<script nonce={ data.TailwindNonce }>
-				tailwind.config = {
-					darkMode: 'class'
-				}
-			</script>
-		} else {
-			<script src="https://cdn.tailwindcss.com"></script>
-			<script>
-				tailwind.config = {
-					darkMode: 'class'
-				}
-			</script>
-		}
+	if data.CSSPath == "" && data.EmbeddedCSSURL != "" {
+		<link rel="stylesheet" href={ data.EmbeddedCSSURL }/>
 	}
 }
 

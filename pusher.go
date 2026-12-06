@@ -184,6 +184,8 @@ func (p *pusher) renderPatch(
 	applyCollapsePolicy(&vm, p.dashboard.cfg.HealthyGroupCollapseThreshold)
 	applyLatencyTone(&vm, p.dashboard.probe.RefreshInterval())
 	vm.CSSPath = p.dashboard.cfg.CSSPath
+	vm.EmbeddedCSSURL = p.dashboard.cfg.embeddedCSSURL()
+
 	vm.HasDatastarRuntime = !p.dashboard.cfg.NoDatastarRuntime
 	vm.DatastarSrc = p.dashboard.cfg.DatastarSrc
 	vm.ShowStatCards = !p.dashboard.cfg.HideStatCards

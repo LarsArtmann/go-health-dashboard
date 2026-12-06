@@ -235,8 +235,9 @@ func (d *Dashboard) buildData(r *http.Request) viewModel {
 	}
 
 	vm.DatastarNonce = nonce
-	vm.TailwindNonce = nonce
 	vm.CSSPath = d.cfg.CSSPath
+	vm.EmbeddedCSSURL = d.cfg.embeddedCSSURL()
+
 	vm.DatastarSrc = d.cfg.DatastarSrc
 	vm.FaviconURL = d.cfg.Routes.Favicon
 	vm.ShowStatCards = !d.cfg.HideStatCards
@@ -271,6 +272,7 @@ func (d *Dashboard) buildData(r *http.Request) viewModel {
 //   - Dashboard route (HTML page with Datastar SSE)
 //   - SSE route (Datastar patch stream)
 //   - Favicon route (SVG favicon)
+//   - Stylesheet route (embedded precompiled Tailwind CSS)
 //   - Metrics route (Prometheus exposition, when enabled via WithMetrics)
 //   - Liveness, Readiness, Startup probe endpoints (JSON)
 //
@@ -279,32 +281,33 @@ func (d *Dashboard) buildData(r *http.Request) viewModel {
 // never do, so kubelet probes keep working without credentials.
 func (d *Dashboard) RegisterRoutes(mux *http.ServeMux) {
 	routes := d.cfg.Routes
+	owned := func(pattern string, handler http.Handler) {
+		if pattern != "" {
+			mux.Handle(pattern, d.wrap(handler))
+		}
+	}
 
 	mux.Handle(routes.Dashboard, d.wrap(d.gated(d.Handler())))
 	mux.Handle(routes.SSE, d.wrap(d.gated(d.SSEHandler())))
 
-	if routes.Favicon != "" {
-		mux.Handle(routes.Favicon, d.wrap(d.gated(d.FaviconHandler())))
+	owned(routes.Favicon, d.gated(d.FaviconHandler()))
+	owned(routes.CSS, d.gated(d.StylesheetHandler()))
+
+	if d.cfg.MetricsEnabled {
+		owned(routes.Metrics, d.gated(d.MetricsHandler()))
 	}
 
-	if d.cfg.MetricsEnabled && routes.Metrics != "" {
-		mux.Handle(routes.Metrics, d.wrap(d.gated(d.MetricsHandler())))
+	if d.cfg.TrendSamples > 0 {
+		owned(routes.Trend, d.gated(d.TrendHandler()))
+		owned(routes.Export, d.gated(d.ExportHandler()))
 	}
 
-	if d.cfg.TrendSamples > 0 && routes.Trend != "" {
-		mux.Handle(routes.Trend, d.wrap(d.gated(d.TrendHandler())))
+	if d.cfg.Introspection {
+		owned(routes.Introspect, d.applyRateLimit(d.IntrospectionHandler()))
 	}
 
-	if d.cfg.TrendSamples > 0 && routes.Export != "" {
-		mux.Handle(routes.Export, d.wrap(d.gated(d.ExportHandler())))
-	}
-
-	if d.cfg.Introspection && routes.Introspect != "" {
-		mux.Handle(routes.Introspect, d.wrap(d.applyRateLimit(d.IntrospectionHandler())))
-	}
-
-	if d.cfg.EmbeddedDatastarSDK && routes.DatastarJS != "" {
-		mux.Handle(routes.DatastarJS, d.wrap(d.embeddedSDKHandler()))
+	if d.cfg.EmbeddedDatastarSDK {
+		owned(routes.DatastarJS, d.embeddedSDKHandler())
 	}
 
 	mux.HandleFunc(routes.Liveness, d.probe.LivenessHandler())

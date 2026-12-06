@@ -34,7 +34,7 @@ func TestCSP_NonceAppliedToDatastarScript(t *testing.T) {
 	}
 }
 
-func TestCSP_NonceAppliedToTailwindScript(t *testing.T) {
+func TestCSP_EmbeddedStylesheetLinkNeedsNoNonceOrInlineStyle(t *testing.T) {
 	t.Parallel()
 
 	s := setupDashboard(t, dashboard.WithNonce("tw-nonce-123"))
@@ -44,13 +44,16 @@ func TestCSP_NonceAppliedToTailwindScript(t *testing.T) {
 
 	body := w.Body.String()
 
-	if !strings.Contains(body, `nonce="tw-nonce-123"`) {
-		t.Error("Tailwind CDN script tag should have nonce attribute")
+	if strings.Contains(body, "cdn.tailwindcss.com") || strings.Contains(body, "tailwind.config") {
+		t.Error("zero-config page must not load the Tailwind Play CDN")
 	}
 
-	if !strings.Contains(body, `nonce="tw-nonce-123">\n\t\ttailwind.config`) &&
-		!strings.Contains(body, "tailwind.config") {
-		t.Error("Inline tailwind config script should have nonce attribute")
+	if !strings.Contains(body, `<link rel="stylesheet" href="/health/app.css">`) {
+		t.Error("zero-config page should link the embedded stylesheet route")
+	}
+
+	if strings.Contains(body, "<style") || strings.Contains(body, ` style="`) {
+		t.Error("zero-config page must not carry inline styles")
 	}
 }
 
@@ -167,7 +170,7 @@ func TestCSP_NonceUsedConsistently(t *testing.T) {
 	}
 }
 
-func TestCSP_WithCSSPathSuppressesTailwindCDN(t *testing.T) {
+func TestCSP_WithCSSPathOverridesEmbeddedStylesheet(t *testing.T) {
 	t.Parallel()
 
 	s := setupDashboard(t, dashboard.WithCSSPath("/static/app.css"))
@@ -177,8 +180,8 @@ func TestCSP_WithCSSPathSuppressesTailwindCDN(t *testing.T) {
 
 	body := w.Body.String()
 
-	if strings.Contains(body, "cdn.tailwindcss.com") {
-		t.Error("Tailwind CDN script should not be rendered when CSSPath is set")
+	if strings.Contains(body, "/health/app.css") {
+		t.Error("embedded stylesheet link should not be rendered when CSSPath is set")
 	}
 
 	if !strings.Contains(body, `href="/static/app.css"`) {
@@ -186,7 +189,7 @@ func TestCSP_WithCSSPathSuppressesTailwindCDN(t *testing.T) {
 	}
 }
 
-func TestCSP_WithoutCSSPathUsesTailwindCDN(t *testing.T) {
+func TestCSP_WithoutCSSPathLinksEmbeddedStylesheet(t *testing.T) {
 	t.Parallel()
 
 	s := setupDashboard(t)
@@ -196,8 +199,12 @@ func TestCSP_WithoutCSSPathUsesTailwindCDN(t *testing.T) {
 
 	body := w.Body.String()
 
-	if !strings.Contains(body, "cdn.tailwindcss.com") {
-		t.Error("Tailwind CDN script should be rendered when CSSPath is not set")
+	if strings.Contains(body, "cdn.tailwindcss.com") {
+		t.Error("Tailwind CDN script must never be rendered")
+	}
+
+	if !strings.Contains(body, `<link rel="stylesheet" href="/health/app.css">`) {
+		t.Error("embedded stylesheet link should be rendered when CSSPath is not set")
 	}
 }
 
