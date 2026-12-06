@@ -1,9 +1,9 @@
 name: Release integrity
 
-# Nightly mechanical check that every git tag has a GitHub Release page.
-# The release discipline says `gh release create` runs in the same change
-# as the tag; until now a missed create was caught by memory during
-# release audits. This job turns it into a red run with per-tag output.
+# Nightly mechanical check of the release surface, as scripts/check-release-pages.sh:
+# every git tag has a published GitHub Release page, and every CHANGELOG
+# release section has a tag. A red run names the tag and the command that
+# repairs it.
 
 on:
   schedule:
@@ -22,17 +22,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The workflow token is read-only: it sees a draft as a 404, exactly
+      # like a missing page. The script tells the cases apart by tag age
+      # (a warning inside the grace window, an error after it) and reports
+      # an API failure as itself — the 2026-12-06 run read one as "v0.3.1
+      # has no Release page" for a release published in September.
       - name: Verify a Release exists for every tag
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          missing=0
-          for tag in $(git tag --sort=v:refname); do
-            if gh release view "$tag" --json name,isDraft >/dev/null 2>&1; then
-              echo "OK   $tag"
-            else
-              echo "::error::tag ${tag} has no GitHub Release page — publish one from the tag's CHANGELOG section: gh release create ${tag} --title ${tag} --notes \"<section>\" (drafts are invisible to this check's read-only token)"
-              missing=1
-            fi
-          done
-          exit "$missing"
+        run: bash scripts/check-release-pages.sh

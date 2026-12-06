@@ -31,6 +31,13 @@ jobs:
           shellcheck --version
           shellcheck -S warning scripts/*.sh
 
+      # The release scripts make an immutable tag, so they are exercised,
+      # not read: the cut (edits, rollback, every precondition), the
+      # verifiers and their guards run end to end on throwaway git fixtures
+      # with stub gh/go. Pure bash + git, about half a minute.
+      - name: Release scripts self-test
+        run: bash scripts/test-release-scripts.sh
+
       # templ generator stamp guard: every committed *_templ.go stamp must
       # match go.mod's pin. Runs BEFORE "Generate templ files" because the
       # generate step would overwrite the evidence (the 2026-10-25 skew
@@ -68,21 +75,20 @@ jobs:
         run: go build ./...
 
   test:
-    name: Test (go${{ matrix.go }})
+    name: Test
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # The go.mod floor and the latest 1.27.x patch (verified against
-        # the official golang/go tags 2026-09-19): catches patch-level
-        # toolchain regressions without widening to new minors.
-        go: ["1.27.1"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # One Go source for the whole workflow: go.mod's `go` line, which
+      # setup-go resolves to the newest patch of that minor (the same
+      # toolchain Build, Browser, Lint and Vulnerability Scan use). The
+      # former hand-kept matrix said 1.27.1 while every other job ran
+      # 1.27.4 and the comment promised both the floor and the newest
+      # patch; a typed patch number here can only rot.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: ${{ matrix.go }}
+          go-version-file: go.mod
 
       - name: UI dependency pin guard
         run: bash scripts/check-ui-pins.sh
@@ -229,14 +235,16 @@ jobs:
           fetch-depth: 0
 
       - name: Compare Version const to latest git tag
+        # A push run can start inside the window between "master carries the
+        # bumped const" and "the tag lands" (a hand cut, or something else
+        # pushing master early): on pushes the guard polls origin for the
+        # tag for a few minutes before calling the const untagged — the
+        # v0.14.0 cut paged for exactly that window. Pull-request runs have
+        # no tag to wait for and fail at once; a const OLDER than the latest
+        # tag never waits.
         run: |
-          const_version=$(grep -E 'const Version = ' dashboard.go | sed -E 's/.*"([^"]+)".*/\1/')
-          tag_version=$(git describe --tags --abbrev=0 | sed 's/^v//')
-          echo "Version const: ${const_version} | latest tag: ${tag_version}"
-          if [ "$const_version" != "$tag_version" ]; then
-            echo "::error::Version const (${const_version}) does not match latest git tag (${tag_version}). Bump the const in the same commit as the tag."
-            exit 1
-          fi
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then wait=300; else wait=0; fi
+          bash scripts/check-version-guard.sh --wait-seconds "$wait"
 
   hygiene:
     name: Hygiene (actionlint, templ drift, flake)
@@ -255,13 +263,38 @@ jobs:
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           actionlint -color
 
-      # Gate 13 parity: every repo script must pass shellcheck. The desk
-      # pre-push gate skips when shellcheck is absent; CI is the enforcing
-      # copy.
-      - name: shellcheck repo scripts
+      # Gate 13 parity: shellcheck AND shfmt over every repo script
+      # (scripts/check-shell.sh). shfmt because BuildFlow's shell format lane
+      # rewrites every *.sh with it, so a script outside that style leaves
+      # the tree dirty after a buildflow run. shellcheck is preinstalled;
+      # shfmt comes from the pinned nixpkgs of the runner's registry.
+      - name: shellcheck + shfmt repo scripts
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q shellcheck
-          for f in scripts/*.sh; do shellcheck -x "$f"; done
+          nix shell nixpkgs#shfmt -c bash scripts/check-shell.sh
+
+      # Gate 17 parity: the embedded stylesheet must equal what its
+      # generator produces from the current templates and UI dependency
+      # set. The render-coverage test catches missing classes; this catches
+      # a stylesheet that drifted (a renamed class, a dependency bump
+      # without a rebuild) before it ships.
+      - name: Embedded stylesheet is current
+        run: |
+          nix run .#css
+          if ! git diff --quiet --exit-code -- assets/css; then
+            git diff -- assets/css > css-drift.diff
+            git diff --stat -- assets/css
+            echo "::error::assets/css/dashboard.css is stale — run 'nix run .#css' and commit the rewritten stylesheet in the same change as the class change (css-drift.diff artifact)"
+            exit 1
+          fi
+
+      - name: Upload css-drift diff
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: css-drift
+          path: css-drift.diff
+          if-no-files-found: ignore
 
       # Gate 14 parity (M24): the pins guard must fail loudly with
       # downloads impossible and self-heal on a cold-but-servable cache.

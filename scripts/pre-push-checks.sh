@@ -6,7 +6,8 @@
 #      every Go-tooling check below; a repo-local buildflow run mutates
 #      go.mod/*_templ.go mid-flight (see the script header)
 #   1. FEATURES.md test-suite counts vs the actual *_test.go files
-#   2. Version const vs the latest git tag (version-guard job)
+#   2. Version const vs latest git tag (scripts/check-version-guard.sh, the
+#      CI version-guard job) + the AGENTS.md status stamp
 #   3. UI dependency pins (scripts/check-ui-pins.sh)
 #   4. CHANGELOG structural lint (scripts/check-changelog.sh)
 #   5. Fuzz-target registry: fuzz.yml steps vs `func Fuzz*` definitions
@@ -15,10 +16,20 @@
 #   8. golangci-lint (nix run .#lint, same as CI's Lint job)
 #   9. art-dupl accepted-clone baseline (reports/dupl/, go-etag gate pattern)
 #   10. templ stamp guard: committed *_templ.go stamps == go.mod tool pin
-#   11. Remote state: origin fetch + unpushed commits + last master CI
 #   12. watched-workflows drift guard (watchdog single-source completeness)
+#   13. shellcheck + shfmt over every repo script (scripts/check-shell.sh)
+#   14. cold-cache pins-guard behavior (scripts/test-cold-cache-pins.sh)
+#   15. markdown lint (scripts/check-markdown.sh; via the devShell when
+#       markdownlint is not on PATH)
+#   16. release scripts self-test (scripts/test-release-scripts.sh): the cut,
+#       its rollback and every verifier, on throwaway fixtures
+#   17. embedded stylesheet is current (nix run .#css leaves no diff)
+#   11. Remote state: origin fetch + unpushed commits + last master CI
 #       conclusion (warning-only — the 11-day red window and the c0991da
 #       red push both happened with all-local-green trees)
+#
+# The numbers are historical and stable (other docs cite them); the file
+# runs them in the order above, with 11 last on purpose.
 #
 # NOT covered here: the timing-flake leg (go test -race -shuffle=on
 # -count=5) runs NIGHTLY ONLY in flake-canary.yml — a green pre-push does
@@ -82,17 +93,26 @@ if [ "$actual_funcs" != "$expected_funcs" ] || [ "$actual_files" != "$expected_f
 	fail=1
 fi
 
-# 2. Version const vs latest tag (version-guard job). A mismatch is only
-# correct in the one commit that tags; the guard exists so that state
-# never lingers.
-version_const=$(grep -oE 'Version = "[^"]+"' dashboard.go | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
-latest_tag=$(git tag --sort=-v:refname | head -1 | sed 's/^v//')
-
-echo "Version const ${version_const}; latest tag v${latest_tag}"
-if [ "$version_const" != "$latest_tag" ]; then
-	echo "::error::Version const (${version_const}) does not match the latest tag (v${latest_tag}) — bump the const in the same commit as the tag, or tag the released const"
+# 2. Version const vs latest tag (the CI version-guard job's formula, from
+# one script). A mismatch is only correct in the one commit that tags; the
+# guard exists so that state never lingers. The AGENTS.md status stamp is
+# documentation, so it is checked here at the desk and not in CI (doc
+# drift must not fail a build): the v0.14.0 and v0.15.0 hand-cuts both left
+# a stale stamp on the very line they had just edited.
+if ! bash scripts/check-version-guard.sh; then
 	fail=1
 fi
+
+released=$(git tag --sort=-v:refname | head -1)
+agents_stamp=$(grep -oE '\*\*Status\*\*: v[0-9]+\.[0-9]+\.[0-9]+' AGENTS.md | head -1 | sed 's/.*v//')
+if [ "$agents_stamp" != "${released#v}" ]; then
+	echo "::error::AGENTS.md's status stamp is '${agents_stamp:-missing}' but the latest tag is $released — update '**Status**: v…' on the AGENTS.md header line in the same change as the tag (release-cut.sh does)"
+	fail=1
+else
+	echo "AGENTS.md status stamp v${agents_stamp} == latest tag"
+fi
+
+latest_tag=${released#v}
 
 # 3. UI dependency pins.
 if ! run_tool bash scripts/check-ui-pins.sh; then
@@ -239,41 +259,77 @@ if ! bash scripts/check-watched-workflows.sh; then
 	fail=1
 fi
 
-# 13. Shell hygiene: shellcheck over every repo script. The devShell
-# provides shellcheck; without it (bare host shell) this gate skips with a
-# named reason — CI's Hygiene job is the enforcing copy.
-if command -v shellcheck >/dev/null 2>&1; then
-	script_rc=0
-	for f in scripts/*.sh; do
-		shellcheck -x "$f" || script_rc=1
-	done
-	if [ "$script_rc" -ne 0 ]; then
+# 13. Shell hygiene: shellcheck + shfmt over every repo script
+# (scripts/check-shell.sh). shfmt's style is enforced because BuildFlow's
+# shell format lane rewrites `**/*.sh` with `shfmt -w` whenever buildflow
+# touches this repo, so a script that is not shfmt-clean leaves the tree
+# dirty after that run. The devShell ships both tools; a bare host shell
+# runs the check through the devShell instead of skipping.
+if command -v shellcheck >/dev/null 2>&1 && command -v shfmt >/dev/null 2>&1; then
+	if ! bash scripts/check-shell.sh; then
+		fail=1
+	fi
+elif command -v nix >/dev/null 2>&1; then
+	if ! run_tool nix develop -c bash scripts/check-shell.sh; then
 		fail=1
 	fi
 else
-	echo "shellcheck not on PATH — skipping gate 13 (CI Hygiene enforces it)"
+	echo "::warning::shellcheck/shfmt or nix missing — skipping gate 13 (CI Hygiene enforces it)"
 fi
 
 # 14. Cold-cache pins-guard behavior (M24): the guard must fail loudly
-# with downloads impossible and self-heal when they are not. Leg 2 skips
-# itself offline; CI's Hygiene job runs the enforcing copy with network.
-if command -v go >/dev/null 2>&1; then
-	if ! bash scripts/test-cold-cache-pins.sh; then
-		fail=1
-	fi
-else
-	echo "go not on PATH — skipping gate 14 (CI Hygiene enforces it)"
+# with downloads impossible and self-heal when they are not. The script
+# selects its Go toolchain through scripts/go-select.sh (ambient go when it
+# loads the module, else the devShell), so there is no PATH to check; leg 2
+# skips itself offline, CI's Hygiene job runs the enforcing copy online.
+if ! bash scripts/test-cold-cache-pins.sh; then
+	fail=1
 fi
 
 # 15. Markdown lint (M21): live docs against the root conventions, the two
 # archived report dirs against their annotate-only relaxation. The devShell
-# ships markdownlint-cli; without it this gate skips with a named reason.
+# ships markdownlint-cli; a bare host shell does not, so the gate runs the
+# check through the devShell there instead of skipping (the 2026-12-06
+# battery skipped this gate locally and CI Hygiene was the only evidence).
 if command -v markdownlint >/dev/null 2>&1; then
 	if ! bash scripts/check-markdown.sh; then
 		fail=1
 	fi
+elif command -v nix >/dev/null 2>&1; then
+	if ! run_tool nix develop -c bash scripts/check-markdown.sh; then
+		fail=1
+	fi
 else
-	echo "markdownlint not on PATH — skipping gate 15 (run via the devShell; CI Hygiene enforces it)"
+	echo "::warning::neither markdownlint nor nix on PATH — skipping gate 15 (CI Hygiene enforces it)"
+fi
+
+# 16. Release scripts self-test: release-cut.sh, verify-release.sh and
+# their guards run end to end on throwaway git fixtures (a tag is
+# immutable once pushed, so the scripts that make one are exercised, not
+# read). Pure bash + git, about half a minute.
+if ! bash scripts/test-release-scripts.sh; then
+	echo "::error::the release scripts self-test failed — do not cut a release from this tree"
+	fail=1
+fi
+
+# 17. Embedded stylesheet is current: assets/css/dashboard.css must equal
+# what its generator produces from the current templates and UI dependency
+# set (the render-coverage test catches missing classes, not a stylesheet
+# that drifted from a renamed class). A stale sheet is left in the working
+# tree for the operator to commit; nix is required (CI Hygiene runs the
+# enforcing copy).
+if command -v nix >/dev/null 2>&1; then
+	if ! run_tool nix run .#css; then
+		fail=1
+	elif ! git diff --quiet --exit-code -- assets/css; then
+		git diff --stat -- assets/css
+		echo "::error::assets/css/dashboard.css is stale — 'nix run .#css' rewrote it; commit the rewritten stylesheet in the same change as the class change"
+		fail=1
+	else
+		echo "embedded stylesheet: current"
+	fi
+else
+	echo "::warning::nix not on PATH — skipping gate 17 (CI Hygiene enforces it)"
 fi
 
 # 11. Remote state (warning-only): red-main and unpushed-work detection.

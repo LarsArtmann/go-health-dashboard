@@ -81,3 +81,15 @@ example/example
 # convention) that silently excluded internal/env/ — re-include it, or
 # cmd/health-hub imports a package that never reaches the remote.
 !internal/env/
+
+# The buildflow-managed block above ignores reports/ wholesale, but the
+# art-dupl accepted-clone baseline is a tracked gate input (pre-push gate 9,
+# CI). Re-include exactly those two files: git cannot re-include a file
+# whose parent directory is excluded, so each level is opened in turn, and a
+# re-recorded baseline must never need `git add -f` to reach the remote.
+!reports/
+reports/*
+!reports/dupl/
+reports/dupl/*
+!reports/dupl/baseline.art-dupl.json
+!reports/dupl/2026-10-25_art-dupl-baseline.txt

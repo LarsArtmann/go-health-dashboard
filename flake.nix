@@ -111,6 +111,59 @@
               exec go tool templ "$@"
             '';
           };
+          # The test apps stream `go test -json`, print it as plain text and
+          # end with a browser-suite verdict derived from the test events
+          # themselves. Per-test SKIP lines scroll by and a green run says
+          # nothing about whether the browser tests executed; they are the
+          # only runtime proof for CSP, a11y and SDK behavior. Inside a
+          # bare `nix run` no browser is configured and the suite skips —
+          # the verdict says so from what ran, not from a config guess (the
+          # 2026-11-12 version read GO_HEALTH_DASHBOARD_CHROME, which is
+          # set but unusable on a broken host).
+          mkTestApp =
+            name: description: extraArgs:
+            mkApp name description
+              [
+                goPkg
+                pkgs.jq
+                pkgs.coreutils
+              ]
+              ''
+                go tool templ generate
+                log=$(mktemp -d)
+                trap 'rm -rf "$log"' EXIT
+                rc=0
+                GOEXPERIMENT=jsonv2 go test -json ./... -count=1 ${extraArgs} "$@" \
+                | tee "$log/tests.json" \
+                | jq -r 'select(.Action == "output" or .Action == "build-output") | .Output' || rc=$?
+
+                browser_tests() {
+                jq -r --arg action "$1" \
+                'select(.Action == $action and ((.Test // "") | test("^TestBrowser")) and ((.Test // "") | contains("/") | not)) | .Test' \
+                "$log/tests.json" | sort -u
+                }
+
+                ran=$(browser_tests pass | wc -l)
+                skipped=$(browser_tests skip | wc -l)
+                total=$((ran + skipped))
+
+                if [ "$total" -eq 0 ]; then
+                echo ">>> browser suite: NO TESTS MATCHED TestBrowser* — the verdict rule in flake.nix is stale"
+                elif [ "$skipped" -eq 0 ]; then
+                echo ">>> browser suite: RAN — all $total browser tests executed"
+                else
+                reason=$(jq -r --arg test "$(browser_tests skip | head -1)" \
+                'select(.Action == "output" and (.Test // "") == $test) | .Output' "$log/tests.json" \
+                | head -1 | sed -E 's/^[^:]+:[0-9]+: //')
+                echo ">>> browser suite: SKIPPED $skipped of $total browser tests — first reason: $reason"
+                if [ "$ran" -eq 0 ]; then
+                echo ">>>   (a bare 'nix run' configures no browser; run 'nix develop -c nix run .#${name}' to execute the suite)"
+                fi
+                fi
+
+                exit "$rc"
+              '';
+
         in
         {
           treefmt = {
@@ -125,7 +178,7 @@
                 excludes = [ "*_templ.go" ];
                 # goimports execs `go list`, and nixpkgs' gotools wrapper
                 # appends ITS build go (1.26.x) to PATH — older than
-                # go.mod's 1.27.1 floor, so GOTOOLCHAIN=auto attempts a
+                # go.mod's 1.27 floor, so GOTOOLCHAIN=auto attempts a
                 # toolchain download that can never succeed inside the
                 # network-less treefmt sandbox (checks.format failed
                 # deterministically on CI and locally). Prefix the same
@@ -218,6 +271,9 @@
               pkgs.govulncheck
               pkgs.gosec
               pkgs.shellcheck
+              # shfmt: scripts/check-shell.sh enforces the style BuildFlow's
+              # shell format lane writes (pre-push gate 13).
+              pkgs.shfmt
               pkgs.actionlint
               pkgs.markdownlint-cli
               pkgs.trash-cli
@@ -260,31 +316,9 @@
               go mod tidy
             '';
 
-            test = mkApp "test" "Regenerate templ output and run the full test suite" [ goPkg ] ''
-              go tool templ generate
-              GOEXPERIMENT=jsonv2 go test ./... -count=1 "$@"
-              # Loud browser-suite verdict: per-test SKIP lines scroll by
-              # quietly and a green run says nothing about whether the 22
-              # browser tests executed at all (the 2026-10-28 Chrome incident
-              # burned a full timeout cycle before anyone asked). Config-truth
-              # signal: devShell runs carry GO_HEALTH_DASHBOARD_CHROME, so the
-              # suite ran unless the in-test preflight skipped a broken host.
-              if [ -n "''${GO_HEALTH_DASHBOARD_CHROME:-}" ] && [ -x "''${GO_HEALTH_DASHBOARD_CHROME}" ]; then
-                echo ">>> browser suite: RAN (GO_HEALTH_DASHBOARD_CHROME=''${GO_HEALTH_DASHBOARD_CHROME}; the in-test preflight may still skip a broken host)"
-              else
-                echo ">>> browser suite: SKIPPED (GO_HEALTH_DASHBOARD_CHROME unset — run inside 'nix develop' to exercise the browser suite)"
-              fi
-            '';
+            test = mkTestApp "test" "Regenerate templ output and run the full test suite" "";
 
-            test-race = mkApp "test-race" "Run the test suite under the race detector" [ goPkg ] ''
-              go tool templ generate
-              GOEXPERIMENT=jsonv2 go test ./... -race -count=1 "$@"
-              if [ -n "''${GO_HEALTH_DASHBOARD_CHROME:-}" ] && [ -x "''${GO_HEALTH_DASHBOARD_CHROME}" ]; then
-                echo ">>> browser suite: RAN (GO_HEALTH_DASHBOARD_CHROME=''${GO_HEALTH_DASHBOARD_CHROME})"
-              else
-                echo ">>> browser suite: SKIPPED (GO_HEALTH_DASHBOARD_CHROME unset — run inside 'nix develop' to exercise the browser suite)"
-              fi
-            '';
+            test-race = mkTestApp "test-race" "Run the test suite under the race detector" "-race";
 
             build = mkApp "build" "Regenerate templ output and compile all packages" [ goPkg ] ''
               go tool templ generate

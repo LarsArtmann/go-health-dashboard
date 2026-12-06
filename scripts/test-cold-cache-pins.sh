@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Cold-cache behavior test for scripts/check-ui-pins.sh (M24, 2026-11-12).
-#
 # The pins guard must be order-independent: on a fresh CI runner or clean
 # checkout its module cache is empty, so it must either self-heal (download
 # the pinned module) or fail LOUDLY when download is impossible — never
@@ -19,6 +18,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+# shellcheck source=scripts/go-select.sh
+source scripts/go-select.sh
 
 scratch=$(mktemp -d)
 cleanup() {
@@ -53,7 +54,7 @@ echo "OK  leg 1: cold cache + GOPROXY=off fails loudly (::error:: output, nonzer
 # a reason, not hang or red.
 heal_cache="$scratch/heal"
 
-if ! GOMODCACHE="$heal_cache" go mod download github.com/larsartmann/go-datastar/static 2>"$scratch/netprobe.log"; then
+if ! GOMODCACHE="$heal_cache" "${GO[@]}" mod download github.com/larsartmann/go-datastar/static 2>"$scratch/netprobe.log"; then
 	echo "SKIP leg 2: the pinned module cannot be downloaded here (offline desk?) — the self-heal leg runs in CI's Hygiene job"
 	exit 0
 fi

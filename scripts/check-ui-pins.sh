@@ -164,18 +164,8 @@ expected_sdk_sha256="727844adfc825ee651fb93c544a2a739986f9a21820a94524b35f0cac47
 expected_sdk_bytes="33553"
 
 cd "$(dirname "$0")/.."
-
-# Self-select the right go: the ambient PATH go may predate go.mod's
-# floor, and with GOTOOLCHAIN=local it dies on a misleading "go: updates
-# to go.mod needed" (AGENTS.md "Repo scripts that exec go need the
-# devShell"). Probe with a cheap module load; fall back to the devShell.
-go_list() {
-	if go list -m github.com/larsartmann/go-health >/dev/null 2>&1; then
-		go list -m "$1"
-	else
-		nix develop -c go list -m "$1" | grep -E "^${1} "
-	fi
-}
+# shellcheck source=scripts/go-select.sh
+source scripts/go-select.sh
 
 fail=0
 check_pin() {
@@ -185,7 +175,7 @@ check_pin() {
 	# loud ::error:: path below (empty actual mismatches the pin) instead
 	# of dying on the raw tool error under set -e (caught by the
 	# cold-cache behavior test, 2026-11-12).
-	actual=$(go_list "$module" | awk '{print $2}') || true
+	actual=$("${GO[@]}" list -m "$module" </dev/null 2>/dev/null | awk '{print $2}') || true
 	if [[ "$actual" == "$expected" ]]; then
 		echo "OK  $module $actual"
 	else
@@ -205,15 +195,7 @@ check_pin github.com/larsartmann/go-datastar/static "$expected_go_datastar_stati
 # Version pins alone cannot see a content swap inside a module-cache
 # anomaly; the embedded datastar.js bytes are pinned here too.
 
-go_run() {
-	if go list -m github.com/larsartmann/go-health >/dev/null 2>&1; then
-		go "$@"
-	else
-		nix develop -c go "$@"
-	fi
-}
-
-modcache=$(go_run env GOMODCACHE)
+modcache=$("${GO[@]}" env GOMODCACHE </dev/null)
 
 bundle="$modcache/github.com/larsartmann/go-datastar/static@$expected_go_datastar_static/datastar.js"
 
@@ -221,7 +203,7 @@ if [ ! -f "$bundle" ]; then
 	# Cold module cache (fresh CI runner, clean checkout): fetch the pinned
 	# module instead of failing — the guard must be order-independent where
 	# it runs (before any build step populates the cache).
-	go_run mod download github.com/larsartmann/go-datastar/static
+	"${GO[@]}" mod download github.com/larsartmann/go-datastar/static </dev/null
 fi
 
 if [ ! -f "$bundle" ]; then
