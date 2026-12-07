@@ -545,9 +545,8 @@ func wantConfigDefaults(t *testing.T, cfg hubConfig) {
 	}
 }
 
-// wantConfigEmbeddedSDKOff asserts the one knob HEALTH_HUB_EMBEDDED_SDK=0
-// trades: the hub keeps the public CDN script tag, so the embedded bundle
-// stays off.
+// wantConfigEmbeddedSDKOff asserts what HEALTH_HUB_EMBEDDED_SDK=0 trades:
+// the embedded bundle for the public CDN script tag.
 func wantConfigEmbeddedSDKOff(t *testing.T, cfg hubConfig) {
 	t.Helper()
 
