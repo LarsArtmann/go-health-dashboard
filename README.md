@@ -419,22 +419,27 @@ with your own reverse proxy for remote access, or turn `oidc` on.
 `/health/metrics`); `pushInterval` (default `2s`) doubles as the remote
 polling cadence.
 
-| Variable                              | Effect                                                        |
-| ------------------------------------- | ------------------------------------------------------------- |
-| `HEALTH_HUB_REMOTES`                  | Required. `name=url` pairs, e.g. `cv=http://cv:8098/health`   |
-| `HEALTH_HUB_TIMEOUT=5s`               | Per-fetch deadline for each remote                            |
-| `HEALTH_HUB_TREND=1`                  | Trend sparkline + timeline card                               |
-| `HEALTH_HUB_METRICS=1`                | Prometheus text at `/health/metrics`                          |
-| `PORT=8080`                           | Listen port (default 8080)                                    |
-| `HEALTH_HUB_ADDR=...`                 | Full listen address, overrides `PORT` (e.g. `127.0.0.1:8103`) |
-| `HEALTH_HUB_OIDC_ISSUER`              | Turns the native OIDC login ON (all five OIDC vars together)  |
-| `HEALTH_HUB_OIDC_CLIENT_ID`           | Confidential client id at the issuer                          |
-| `HEALTH_HUB_OIDC_CLIENT_SECRET_FILE`  | Client secret file, read once at startup (fail-fast)          |
-| `HEALTH_HUB_OIDC_SESSION_SECRET_FILE` | Cookie HMAC key file (>= 16 bytes), read once at startup      |
-| `HEALTH_HUB_OIDC_REDIRECT_URL`        | Registered callback (`https://host/oidc/callback`)            |
-| `HEALTH_HUB_OIDC_GROUP`               | Optional group gate (id_token/userinfo `groups` claim)        |
-| `HEALTH_HUB_OIDC_SESSION_TTL=12h`     | Optional session lifetime                                     |
-| `HEALTH_HUB_OIDC_COOKIE_INSECURE=1`   | Dev only: drop the cookie Secure flag                         |
+| Variable | Effect |
+| - | - |
+| `HEALTH_HUB_REMOTES` | Required. `name=url` pairs, e.g. `cv=http://cv:8098/health` |
+| `HEALTH_HUB_TIMEOUT=5s` | Per-fetch deadline for each remote (default 5s) |
+| `HEALTH_HUB_TREND=1` | Trend sparkline + timeline card (off unless set to 1) |
+| `HEALTH_HUB_METRICS=1` | Prometheus text at `/health/metrics` (off unless set to 1) |
+| `HEALTH_HUB_PUSH_INTERVAL=10s` | SSE push cadence (default 2s; every tick fetches every remote) |
+| `HEALTH_HUB_SSE_DRAIN=5s` | Graceful SSE drain window on shutdown (default off) |
+| `HEALTH_HUB_CLIENT_TLS_CA=/path/ca.pem` | Trust this CA bundle for remote TLS (validated at startup, fails fast) |
+| `HEALTH_HUB_HTTP_PROXY=http://proxy:3128` | Route remote fetches through this proxy (absolute http/https URL) |
+| `PORT=8080` | Listen port (default 8080) |
+| `HEALTH_HUB_ADDR=127.0.0.1:8080` | Full listen address, overrides `PORT` (e.g. `127.0.0.1:8103`) |
+| `HEALTH_HUB_EMBEDDED_SDK=0` | Embedded Datastar SDK served by the hub itself (default on); `=0` loads it from the jsDelivr CDN |
+| `HEALTH_HUB_OIDC_ISSUER` | Turns the native OIDC login ON (all five OIDC vars together) |
+| `HEALTH_HUB_OIDC_CLIENT_ID` | Confidential client id at the issuer |
+| `HEALTH_HUB_OIDC_CLIENT_SECRET_FILE` | Client secret file, read once at startup (fail-fast) |
+| `HEALTH_HUB_OIDC_SESSION_SECRET_FILE` | Cookie HMAC key file (>= 16 bytes), read once at startup |
+| `HEALTH_HUB_OIDC_REDIRECT_URL` | Registered callback (`https://host/oidc/callback`) |
+| `HEALTH_HUB_OIDC_GROUP` | Optional group gate (id_token/userinfo `groups` claim) |
+| `HEALTH_HUB_OIDC_SESSION_TTL=12h` | Optional session lifetime |
+| `HEALTH_HUB_OIDC_COOKIE_INSECURE=1` | Dev only: drop the cookie Secure flag |
 
 Remote URLs are never logged verbatim (userinfo is redacted), and every
 misconfiguration fails fast with the offending entry named.
