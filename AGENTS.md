@@ -316,7 +316,19 @@ are expected. What it does, verified 2026-12-06 from its config
   (`git log --oneline -10`, `git status`, `ls docs/status/ | tail`) — the
   newest status file is another session's handoff. (4) Proofread greps
   after docs edits (`rg "a endpoint|teh"` class) catch what spellcheck misses.
-- **Repo scripts that exec `go` need the devShell** — `check-ui-pins.sh`, `verify-release.sh`, and any script invoking Go must run as `nix develop -c bash scripts/<x>.sh`: the ambient PATH go is 1.26.7 with `GOTOOLCHAIN=local`, which dies on go.mod's 1.27.1 floor with a misleading `go: updates to go.mod needed` (hit three times on 2026-09-22; the devShell's go_1_27 is the only correct context). Root-fix queued: scripts should self-select the right go.
+- **Repo scripts select their Go toolchain through `scripts/go-select.sh`** —
+  source it and run Go as `"${GO[@]}" ...`. It probes the ambient `go` with
+  `GOWORK=off GOEXPERIMENT=jsonv2 go list -m github.com/larsartmann/go-health`
+  (a parent `go.work` shadows this module without GOWORK=off, and go-sse needs
+  the jsonv2 experiment) and falls back to `nix develop -c go` when the probe
+  fails. History: on 2026-09-22 the ambient PATH go was 1.26.7 with
+  `GOTOOLCHAIN=local`, which died on go.mod's floor with a misleading
+  "go: updates to go.mod needed" (hit three times); by 2026-12-06 the host's
+  ambient go is 1.27.4 with `GOTOOLCHAIN=auto`, so the probe usually passes
+  and `check-ui-pins.sh`, `verify-release.sh` and `test-cold-cache-pins.sh`
+  run without a devShell. Scripts that need the devShell's other tools (the
+  browser suite's Chromium for `capture-screenshots.sh`) keep
+  `nix develop -c`.
 - **treefmt's goimports needs the flake's go, not nixpkgs'** — nixpkgs' gotools wrapper pins its build go (1.26.x) onto PATH; with go.mod's `1.27` floor, `go list` attempts a GOTOOLCHAIN download inside the NETWORK-LESS treefmt sandbox and `checks.format` fails deterministically (CI included — not a local-DNS problem, first misdiagnosed as one on 2026-09-22). Fixed by wrapping goimports with `goPkg` in `flake.nix`; any new go-invoking formatter needs the same treatment.
 - **The v0.10.1 dual-cut (2026-09-22)** — tag-commit hygiene failures + an `awk -v` regex bug in the release-draft workflow; recovered as the green-CI re-cut v0.10.1. Full story: `docs/gotchas.md`.
 - **The templ generator is pinned by go.mod's `tool` directive** — `go tool templ generate` is the ONLY sanctioned invocation, everywhere (flake apps, the health-hub FOD preBuild, CI, local shells; `pkgs.templ` was removed), so the generator version structurally cannot diverge from the module's own requirement. Upgrading templ = bump go.mod, run `go tool templ generate`, commit the output in the same change (generator-owned since ADR-0007: no fmt step, no ordering rule). History of the two misses: `docs/gotchas.md`. Third miss (2026-10-25): the system-wide PATH binary (`/run/current-system/sw/bin/templ`, NixOS config, v0.3.1020) was version-skewed against the go.mod pin (v0.3.1070) and FAILED on syntax the pinned tool supports — symptom is a bogus `source formatting error ... missing ',' in argument list` pointing at a valid line (view.templ:168); the same stale binary feeds the editor's templ LSP (persistent squiggle). A stale `// templ: version:` stamp inside `*_templ.go` is the tell that a skewered generator wrote committed output. Recovery: `nix develop -c go tool templ generate`; root fix = bump the system templ package so CLI+LSP match the pin. Belt-and-suspenders SHIPPED in-repo 2026-11-04: `scripts/check-templ-stamps.sh` (stamp==pin guard; CI Build + Hygiene jobs and pre-push gate 10 — Hygiene also lost its dead `go install templ@v0.3.1020` step) and a devShell `templ` wrapper proxying `go tool templ`, so a bare `templ generate` inside `nix develop` runs the pinned generator (ROADMAP Open Question on layering: the in-repo layer exists; the NixOS bump landed 2026-11-05 — system templ is v0.3.1114, the fingerprint-drift preflight warning that day was its signature, and `buildflow format` re-verified cached verdicts under the new identity).
