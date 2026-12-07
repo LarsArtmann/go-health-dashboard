@@ -15,17 +15,103 @@ forgetting.
 
 ## [Unreleased]
 
+### Compatibility
+
+- Embedded assets revalidate on every use. Browsers now send a conditional
+  request for `/health/app.css`, `/health/datastar.js` and `/favicon.svg` on
+  each page load (304 when unchanged). Nobody needs to migrate; a proxy or
+  CDN in front of the dashboard must pass `Cache-Control` and `ETag`
+  through, or it will serve stale bytes.
+- HUB: The health-hub page loads the Datastar SDK from the hub itself. Hub
+  operators no longer need egress to cdn.jsdelivr.net for a live page, and
+  a Content-Security-Policy in front of the hub no longer needs that origin
+  (it still needs `'self'` and `'unsafe-eval'`). Set
+  `HEALTH_HUB_EMBEDDED_SDK=0` for the previous behavior.
+
 ### Added
 
-- Nothing yet.
+- Release tooling as tested scripts. `bash scripts/release-cut.sh <version>
+  ["theme sentence"]` cuts a release in one command: it edits the Version
+  const, re-heads the CHANGELOG, rolls the SECURITY.md supported-versions
+  row and bumps the AGENTS.md status stamp, commits on a throwaway branch,
+  runs the gates on the tagged tree, pushes the tag before master moves,
+  and rolls everything back on any failure (scripts/release-cut.sh).
+  `scripts/verify-release.sh` gained `pre` and `post` modes, `--wait` for
+  CI, and a check that the Release body equals the CHANGELOG section.
+  `scripts/release-notes.sh` prints a section as Release notes,
+  `scripts/check-release-pages.sh` backs the nightly Release integrity
+  workflow, and `scripts/check-version-guard.sh` is the one version guard
+  for CI and the desk (on pushes it waits up to five minutes for the tag).
+  `scripts/test-release-scripts.sh` exercises all of them on throwaway git
+  fixtures (CI Build job and pre-push gate 16).
+- CI Hygiene fails when the embedded stylesheet differs from the output of
+  `nix run .#css`, and runs `scripts/check-shell.sh` (shellcheck plus
+  shfmt, the style BuildFlow's shell format lane writes) over every script
+  (`.github/workflows/ci.yml`).
+- `nix run .#test` and `nix run .#test-race` end with a browser-suite
+  verdict derived from the test events themselves: ran, skipped with the
+  first skip reason, or no tests matched (`flake.nix`, `mkTestApp`).
 
 ### Changed
 
-- Nothing yet.
+- Embedded assets (the stylesheet, the Datastar SDK and the favicon)
+  answer `Cache-Control: public, max-age=0, must-revalidate` instead of
+  `max-age=86400`. Their URLs are stable across binary upgrades while
+  their bytes change; under the old policy a browser could keep serving
+  the previous release's stylesheet or SDK for up to a day after an
+  upgrade. Unchanged assets still answer 304 (staticasset.go,
+  embedded_sdk_test.go).
+- The default Datastar CDN script URL follows templ-components' pinned
+  version instead of the deprecated `DatastarVersion1_0_3` constant, so
+  the CDN fallback and the embedded bundle resolve to the same Datastar
+  version (view.templ, csp_test.go).
+- CI's Test job takes its Go version from go.mod like every other job; it
+  was pinned to 1.27.1 while the rest ran the newest 1.27.x patch
+  (`.github/workflows/ci.yml`).
+- The devShell ships the flake's pinned `tailwindcss_4` and `shfmt`, so
+  `nix develop -c bash scripts/build-css.sh` reproduces the committed
+  stylesheet byte for byte, and Go-invoking repo scripts select their
+  toolchain through `scripts/go-select.sh` (flake.nix,
+  scripts/go-select.sh).
+- Dependabot declares the UI family group first (a dependency joins the
+  first group that matches it, so the UI modules used to ride the generic
+  minor-and-patch group) and reads `deploy/docker-compose.yml` through the
+  `docker-compose` ecosystem; the former `docker` entry for that directory
+  failed every week with `dependency_file_not_found`
+  (`.github/dependabot.yml`).
+- The nightly Release integrity check reports a missing Release page by
+  tag age (an error after 24 hours, a warning before), a GitHub API
+  failure as itself rather than as a missing page, and a CHANGELOG
+  release section that has no tag (scripts/check-release-pages.sh,
+  `.github/workflows/release-check.yml`).
+- HUB: The health-hub binary serves the embedded Datastar SDK by default
+  (`/health/datastar.js`, same-origin, which also turns on the client-side
+  filter); `HEALTH_HUB_EMBEDDED_SDK=0` restores the CDN script
+  (cmd/health-hub/main.go).
 
 ### Fixed
 
-- Nothing yet.
+- `scripts/release-cut.sh` could not carry SECURITY.md or the AGENTS.md
+  status stamp, and its rollback left a tree the re-run rejected (two
+  releases were cut by hand). Both are fixed, and the cut no longer holds
+  an unverified release commit on master while the gates run (the v0.14.0
+  tag race).
+- `scripts/verify-release.sh` no longer exits with a usage error on
+  `--wait`, retries a proxy that has not indexed a fresh tag yet, and
+  reports an unexpected `go mod download -json` shape instead of failing
+  inside a grep.
+- `TestWebhookDeliveryMetrics` no longer depends on a timing race for its
+  error delivery; the test forces the status transition
+  (webhook_metrics_test.go).
+- The committed stylesheet had been built by the host's Tailwind 4.3.3
+  while the pinned build uses 4.3.5, and the two order the same CSS
+  differently; the committed file is now the pinned build's output
+  (assets/css/dashboard.css, flake.nix).
+- `.gitignore` again re-includes the two tracked art-dupl baseline files
+  that the regenerated buildflow-managed block had started to ignore.
+- The release scripts' changelog reader stops at the first footer link
+  definition, so the oldest release's notes no longer swallow the
+  changelog footer (scripts/release-lib.sh).
 
 ## [0.15.0] - 2026-12-06
 
