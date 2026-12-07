@@ -191,6 +191,18 @@ instead of the Tailwind Play CDN, so it needs no third-party origin and no
 inline styles; an empty route removes the link, and `WithCSSPath` replaces
 the stylesheet with a consumer-supplied one.
 
+### Revalidating Asset
+
+The cache policy for the binary's embedded files: the stylesheet
+(`Routes.CSS`, default `/health/app.css`), the Datastar SDK
+(`Routes.DatastarJS`) and the favicon. Served with `Cache-Control: public,
+max-age=0, must-revalidate` and an ETag (the quoted hex SHA-256 of the
+body). An asset's URL is stable across binary upgrades while its bytes are
+not (a release ships new classes or a new SDK), so the browser must ask
+before reusing a cached copy: an unchanged asset answers 304, a changed one
+is fetched at once. The former `max-age=86400` let the previous release's
+stylesheet or SDK survive an upgrade for up to a day.
+
 ## Presentation Terms (0.7.x UI)
 
 Terms the rendered page and its copy lean on; load-bearing in tests too.
