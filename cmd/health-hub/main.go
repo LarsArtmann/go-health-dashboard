@@ -8,6 +8,12 @@
 //	HEALTH_HUB_TIMEOUT=5s        optional per-fetch deadline (default 5s)
 //	HEALTH_HUB_TREND=1           enable the trend sparkline + timeline card
 //	HEALTH_HUB_METRICS=1         serve Prometheus text at /health/metrics
+//	HEALTH_HUB_EMBEDDED_SDK=1    serve the Datastar SDK from the embedded
+//	                             bundle at /health/datastar.js; 0 keeps the
+//	                             cdn.jsdelivr.net script tag instead. On
+//	                             by default: a hub runs inside private
+//	                             networks, where a public CDN is the
+//	                             weakest dependency.
 //	HEALTH_HUB_PUSH_INTERVAL=10s  SSE push cadence (default 2s; every tick
 //	                             fetches EVERY remote — raise this for LAN hubs)
 //	HEALTH_HUB_SSE_DRAIN=5s      graceful SSE drain window on shutdown (default off)
@@ -105,6 +111,7 @@ const (
 	timeoutEnvVar      = "HEALTH_HUB_TIMEOUT"
 	trendEnvVar        = "HEALTH_HUB_TREND"
 	metricsEnvVar      = "HEALTH_HUB_METRICS"
+	embeddedSDKEnvVar  = "HEALTH_HUB_EMBEDDED_SDK"
 	pushIntervalEnvVar = "HEALTH_HUB_PUSH_INTERVAL"
 	sseDrainEnvVar     = "HEALTH_HUB_SSE_DRAIN"
 	clientCAEnvVar     = "HEALTH_HUB_CLIENT_TLS_CA"
@@ -147,6 +154,9 @@ var (
 	)
 	errDuplicateName      = errors.New("duplicate remote name")
 	errNonPositiveTimeout = errors.New("want a positive duration (e.g. 3s, 500ms)")
+	errInvalidEmbeddedSDK = errors.New(
+		`want "1" (serve the embedded Datastar SDK, the default) or "0" (load it from the public CDN)`,
+	)
 )
 
 // hubConfig is everything the environment contributes before the process
@@ -158,6 +168,7 @@ type hubConfig struct {
 	sseDrain     time.Duration // zero = disabled (library default)
 	tlsCAPath    string        // empty = system trust store
 	httpProxy    string        // empty = no proxy override
+	embeddedSDK  bool          // false = public CDN script tag (HEALTH_HUB_EMBEDDED_SDK=0)
 }
 
 // configFromEnv reads and validates all environment configuration up
@@ -192,6 +203,11 @@ func configFromEnv() (hubConfig, error) {
 		}
 	}
 
+	embeddedSDK, err := parseEmbeddedSDK(env.GetOrDefault(embeddedSDKEnvVar, "1"))
+	if err != nil {
+		return hubConfig{}, fmt.Errorf("%s: %w", embeddedSDKEnvVar, err)
+	}
+
 	return hubConfig{
 		remotes:      remotes,
 		fetchExpiry:  fetchExpiry,
@@ -199,6 +215,7 @@ func configFromEnv() (hubConfig, error) {
 		sseDrain:     sseDrain,
 		tlsCAPath:    strings.TrimSpace(os.Getenv(clientCAEnvVar)),
 		httpProxy:    strings.TrimSpace(os.Getenv(proxyEnvVar)),
+		embeddedSDK:  embeddedSDK,
 	}, nil
 }
 
@@ -226,6 +243,22 @@ func resolvedPushInterval(configured time.Duration) time.Duration {
 	return dashboard.DefaultPushInterval
 }
 
+// parseEmbeddedSDK validates the HEALTH_HUB_EMBEDDED_SDK toggle. The
+// embedded bundle is the default (configFromEnv resolves an unset or
+// empty variable to "1" before calling this) and only "0" falls back to
+// the public CDN script tag. Every other value fails naming itself: a
+// typo must never silently pick the weaker dependency.
+func parseEmbeddedSDK(raw string) (bool, error) {
+	switch raw {
+	case "1":
+		return true, nil
+	case "0":
+		return false, nil
+	}
+
+	return false, fmt.Errorf("%w, got %q", errInvalidEmbeddedSDK, raw)
+}
+
 func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)
@@ -248,10 +281,18 @@ func run() error {
 		return err
 	}
 
-	opts := append(
-		[]dashboard.Option{dashboard.WithGrouping(dashboard.GroupBySource)},
-		configOptions...,
-	)
+	// One card per remote, always. The Datastar SDK ships from the embedded
+	// bundle (same-origin, no CDN dependency) unless the environment opts
+	// back into the public CDN.
+	baseOpts := []dashboard.Option{dashboard.WithGrouping(dashboard.GroupBySource)}
+
+	if cfg.embeddedSDK {
+		baseOpts = append(baseOpts, dashboard.WithEmbeddedDatastarSDK())
+	} else {
+		log.Printf("datastar sdk: page loads it from the public CDN (%s=0)", embeddedSDKEnvVar)
+	}
+
+	opts := append(baseOpts, configOptions...)
 
 	dash := dashboard.New(fed, opts...)
 

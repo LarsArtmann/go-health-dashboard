@@ -427,13 +427,16 @@ func TestResolvedPushInterval(t *testing.T) {
 // hub end to end (the per-knob parsers have their own tables; this proves
 // configFromEnv assembles them): defaults when only remotes are set, and
 // every knob honored — timeout, push interval, drain window, TLS CA path,
-// proxy — with trimmed values. Not parallel: t.Setenv forbids it, and env
-// isolation matters more here than scheduling freedom.
+// proxy — with trimmed values, and the embedded Datastar SDK switch: on
+// unless HEALTH_HUB_EMBEDDED_SDK reads 0, any other value fails naming
+// itself. Not parallel: t.Setenv forbids it, and env isolation matters
+// more here than scheduling freedom.
 func TestConfigFromEnv_HappyPaths(t *testing.T) {
 	tests := []struct {
-		name string
-		env  map[string]string
-		want func(t *testing.T, cfg hubConfig)
+		name    string
+		env     map[string]string
+		want    func(t *testing.T, cfg hubConfig)
+		wantErr string
 	}{
 		{
 			name: "only remotes: library defaults everywhere",
@@ -449,6 +452,7 @@ func TestConfigFromEnv_HappyPaths(t *testing.T) {
 				"HEALTH_HUB_SSE_DRAIN":     "2s",
 				"HEALTH_HUB_CLIENT_TLS_CA": " /etc/ssl/corp-ca.pem ",
 				"HEALTH_HUB_HTTP_PROXY":    " http://proxy.lan:3128 ",
+				"HEALTH_HUB_EMBEDDED_SDK":  "1",
 			},
 			want: wantConfigEveryKnob,
 		},
@@ -461,8 +465,25 @@ func TestConfigFromEnv_HappyPaths(t *testing.T) {
 				"HEALTH_HUB_SSE_DRAIN":     "",
 				"HEALTH_HUB_CLIENT_TLS_CA": "",
 				"HEALTH_HUB_HTTP_PROXY":    "",
+				"HEALTH_HUB_EMBEDDED_SDK":  "",
 			},
 			want: wantConfigDefaults,
+		},
+		{
+			name: "embedded SDK off only on 0",
+			env: map[string]string{
+				"HEALTH_HUB_REMOTES":      "cv=http://127.0.0.1:8098/health",
+				"HEALTH_HUB_EMBEDDED_SDK": "0",
+			},
+			want: wantConfigEmbeddedSDKOff,
+		},
+		{
+			name: "embedded SDK rejects any other value",
+			env: map[string]string{
+				"HEALTH_HUB_REMOTES":      "cv=http://127.0.0.1:8098/health",
+				"HEALTH_HUB_EMBEDDED_SDK": "x",
+			},
+			wantErr: `HEALTH_HUB_EMBEDDED_SDK: want "1"`,
 		},
 	}
 
@@ -473,6 +494,21 @@ func TestConfigFromEnv_HappyPaths(t *testing.T) {
 			}
 
 			cfg, err := configFromEnv()
+			if tt.wantErr != "" {
+				if err == nil {
+					t.Fatalf("configFromEnv() error = nil, want containing %q", tt.wantErr)
+				}
+
+				if !strings.Contains(err.Error(), tt.wantErr) || !strings.Contains(err.Error(), `got "x"`) {
+					t.Fatalf(
+						"configFromEnv() error = %q, want it to name the variable and the offending value",
+						err,
+					)
+				}
+
+				return
+			}
+
 			if err != nil {
 				t.Fatalf("configFromEnv: %v", err)
 			}
@@ -483,7 +519,8 @@ func TestConfigFromEnv_HappyPaths(t *testing.T) {
 }
 
 // wantConfigDefaults asserts the library-default shape: one remote, the
-// default fetch timeout, no push/drain override, no TLS/proxy override.
+// default fetch timeout, no push/drain override, no TLS/proxy override,
+// and the embedded Datastar SDK on.
 func wantConfigDefaults(t *testing.T, cfg hubConfig) {
 	t.Helper()
 
@@ -502,10 +539,25 @@ func wantConfigDefaults(t *testing.T, cfg hubConfig) {
 	if cfg.tlsCAPath != "" || cfg.httpProxy != "" {
 		t.Errorf("tlsCA=%q proxy=%q, want empty", cfg.tlsCAPath, cfg.httpProxy)
 	}
+
+	if !cfg.embeddedSDK {
+		t.Error("embeddedSDK = false, want true (on unless HEALTH_HUB_EMBEDDED_SDK reads 0)")
+	}
+}
+
+// wantConfigEmbeddedSDKOff asserts the one knob HEALTH_HUB_EMBEDDED_SDK=0
+// trades: the hub keeps the public CDN script tag, so the embedded bundle
+// stays off.
+func wantConfigEmbeddedSDKOff(t *testing.T, cfg hubConfig) {
+	t.Helper()
+
+	if cfg.embeddedSDK {
+		t.Error("embeddedSDK = true, want false (HEALTH_HUB_EMBEDDED_SDK=0)")
+	}
 }
 
 // wantConfigEveryKnob asserts the fully-populated shape, including value
-// trimming on the free-form path/URL knobs.
+// trimming on the free-form path/URL knobs and the embedded SDK on.
 func wantConfigEveryKnob(t *testing.T, cfg hubConfig) {
 	t.Helper()
 
@@ -531,6 +583,10 @@ func wantConfigEveryKnob(t *testing.T, cfg hubConfig) {
 
 	if cfg.httpProxy != "http://proxy.lan:3128" {
 		t.Errorf("httpProxy = %q, want trimmed URL", cfg.httpProxy)
+	}
+
+	if !cfg.embeddedSDK {
+		t.Error("embeddedSDK = false, want true (HEALTH_HUB_EMBEDDED_SDK=1)")
 	}
 }
 
