@@ -459,46 +459,69 @@ are expected. What it does, verified 2026-12-06 from its config
   override with `!override` port lists (plain overrides MERGE).
 - **go-health marks non-critical failing checks `warn`, not `fail`** — only critical services produce `fail` per-check statuses (and overall fail). `setupDashboardWithFailures` yields cache/queue `warn` checks with overall `warn`; metrics tests assert accordingly.
 - **Tag-protection is wildcard-wide** — ruleset `protect-release-tags` (id 23637848) matches `refs/tags/v*`, so every future v-tag (v0.11.*, v1.x) is protected without ruleset edits; `set-tag-protection.sh --check` verifies desired state.
-- **Release discipline** — (0) verify batch → commit immediately; never claim
-  unpushed state without `git fetch` + `master...origin/master` (something
-  auto-pushes under unknown conditions); BEFORE pushing, confirm remote CI
-  state + the latest master run conclusion (`gh run list`) — the 11-day red
-  window (2026-10-14→25) and the `c0991da` red push both happened with
-  all-local-green trees; release sessions start with
-  `bash scripts/pre-push-checks.sh`. (1) `nix fmt` once at the end (generated
-  templ files are exempt since ADR-0007, so generation order no longer
-  matters). (2) Commit intent-bearing changes right after
-  each verified batch — a long gate chain is one giant uncommitted window.
-  (3) Push the TAG first, then master. (4) External-state verification is a
-  script: `bash scripts/verify-release.sh <ver>`. (5) Re-run gate 0 AFTER the
-  release edits too, before tagging — the changelog structural lint reads the
-  EDITED file; a pre-edit-only gate 0 cannot catch the cut's own drift
-  (v0.12.0's tag went red on exactly that; re-cut as v0.12.1, v0.10.1
-  precedent). (6) The release-draft workflow's silent no-op is FIXED
-  (2026-11-04): the existence probe no longer masks the 404, the state
-  value is asserted with a loud catch-all, and the SECURITY.md freshness
-  check (pre-push gate 7) is mirrored into the workflow. PROVEN
-  END-TO-END 2026-11-04: the v0.13.0 tag push ran the fixed workflow to
-  a real Draft (run 41894182554, 3m35s) — the `gh release create`
-  fallback is retired; publish drafts with
-  `gh release edit <ver> --draft=false` after CI green + verify-release.
-  (7) Fixes to released surfaces plan their release IN THE SAME CHANGE —
-  the 2026-11-11 gap (two consumer-facing fixes landed in `[Unreleased]`
-  with no cut planned) is what this rule closes. (8) The release battery
-  now watches itself: pre-push gate 12 + CI enforce the watched-workflows
-  drift guard (a new scheduled/master workflow must join
-  `.github/watched-workflows.txt` in the same change), and
-  `verify-release.sh` excludes bot-updater runs (`event=dynamic`, e.g.
-  dependabot's per-ecosystem update jobs) from the release-commit
-  CI-green check — a failing dependabot /deploy run sitting on a green
-  release commit is filtered noise, not a release blocker; the updater's
-  own health rides the compose decision (batch A4). (9) `release-assess.sh`
-  reads the `[Unreleased]` changelog as a SECOND release signal next to
-  commit prefixes (2026-12-04): the daemon lands every change as an
-  uninformative `chore`, so prefixes alone suggested a patch for a minor's
-  worth of `Added` entries; the higher level wins (Added/Changed → minor,
-  Fixed → patch, placeholders + chores → no cut).
-  War stories: `docs/gotchas.md`.
+- **Release discipline — the ceremony is scripted.** Cut by hand only when a
+  script refuses, and then by its rules.
+  - **Assess:** `bash scripts/release-assess.sh` prints the verdict and a
+    suggested level (0.x convention: Added/Changed/Removed entries or feat/perf
+    commits mean minor, Fixed alone means patch); confirm the level yourself.
+  - **Cut:** `bash scripts/release-cut.sh vX.Y.Z "<theme sentence>"`. It refuses
+    unless the checkout is on master, clean, in sync with `origin/master`, the
+    version is above the latest tag, `[Unreleased]` holds real entries whose
+    kind fits the bump level, and both the Version const and the AGENTS.md
+    status stamp equal the latest tag. It edits the four release files (Version
+    const, CHANGELOG re-head plus a fresh `[Unreleased]` plus footer links,
+    SECURITY.md supported row and date, AGENTS.md stamp), commits them on the
+    throwaway branch `cut/<version>`, tags, runs the gates (pre-push battery,
+    build, vet, the full suite under the race detector with the browser suite,
+    flake check, vulnerability scan; `RELEASE_CUT_FAST=1` runs only the
+    battery), then pushes the TAG before master moves. On any failure before
+    the tag is on origin everything is rolled back: local tag and branch
+    deleted, files restored, so a re-run starts clean.
+  - **Why the throwaway branch and the tag-first push:** nothing unverified may
+    sit on master while the gates run (a `git sync` in another terminal pushes
+    whatever master holds), and because the tag reaches origin before master
+    moves, the CI version-guard never sees a bumped const without its tag (the
+    v0.14.0 cut paged for exactly that window). The guard,
+    `scripts/check-version-guard.sh`, additionally polls origin for the tag
+    for up to 5 minutes on push runs.
+  - **Verify and publish:** `bash scripts/verify-release.sh vX.Y.Z pre --wait`
+    waits for CI, then checks the tag on origin, the proxy hash, a sumdb-verified
+    download, a clean consumer build, the draft Release page and that its body
+    equals the CHANGELOG section, CI green (bot updater runs, `event=dynamic`,
+    are excluded: a failing dependabot job is not the project's CI) and const
+    == tag. Read the draft (`gh release view vX.Y.Z`), publish
+    (`gh release edit vX.Y.Z --draft=false --latest`), then run
+    `bash scripts/verify-release.sh vX.Y.Z` for the published state. Drafts
+    come from the release-draft workflow; `gh release create` is only for
+    backfilling historical pages. Never publish before CI is green on the
+    release commit (the v0.8.0 page permanently points at a red-CI commit).
+  - **Nightly backstop:** the "Release integrity" workflow runs
+    `scripts/check-release-pages.sh`: every tag needs a published Release page
+    (missing for more than 24h is an error, younger is a warning), every
+    CHANGELOG release section needs a tag, and a GitHub API failure is reported
+    as itself. The 2026-12-06 run read one such failure as "v0.3.1 has no
+    Release page" for a release published in September: never state a
+    remote-state cause without the `gh` call that shows it.
+  - **The release scripts are tested, not trusted:**
+    `bash scripts/test-release-scripts.sh` runs the cut (edits, rollback, every
+    precondition), the verifiers and their guards on throwaway git fixtures
+    (CI Build job and pre-push gate 16). Change a release script only together
+    with that test.
+  - **Standing rules no script can enforce for you:** verify each batch, then
+    commit immediately (a long gate chain is one uncommitted window for the
+    auto-commit daemon); never claim unpushed or green state without `git
+    fetch` plus `git rev-list --left-right --count master...origin/master` and
+    `gh run list` (the 11-day red window of 2026-10-14 to 10-25 and the
+    `c0991da` red push both happened with all-local-green trees); fixes to
+    released surfaces plan their release in the same change (the 2026-11-11
+    gap); a new scheduled or master-triggered workflow joins
+    `.github/watched-workflows.txt` in the same change (pre-push gate 12 and
+    CI enforce it); a UI dependency bump is a dedicated change with a green
+    browser suite and a pin-guard update.
+  - The ritual, step by step: `docs/release-checklist.md`. The incidents behind
+    these rules (v0.8.0 published before CI green, the v0.10.1, v0.12.1 and
+    v0.12.0 re-cuts, the release-draft no-op, the v0.14.0 tag race):
+    `docs/gotchas.md` and the 2026-12-05 and 2026-12-06 status reports.
 - **erraudit blank-identifier policy** — response-writer discards are
   centralized in `writeBody` (handlers.go) with ONE reasoned
   `//nolint:erraudit`; `//nolint:erraudit // reason` is the sanctioned

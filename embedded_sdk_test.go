@@ -70,12 +70,16 @@ func TestEmbeddedSDK_RespectsBasePath(t *testing.T) {
 // TestStaticAssets_ETagAnd304 pins the validator contract of the two
 // embedded assets (#40): a strong ETag on every 200, a 304 with no body
 // when If-None-Match matches (plain, weak, list, wildcard), and a full 200
-// when it names something else.
+// when it names something else. It also pins Cache-Control to revalidate on
+// every use, because the asset URLs are stable across releases while their
+// bytes change.
 func TestStaticAssets_ETagAnd304(t *testing.T) {
 	t.Parallel()
 
 	s := setupDashboard(t, dashboard.WithEmbeddedDatastarSDK())
 	defer s.cleanup()
+
+	const wantCacheControl = "public, max-age=0, must-revalidate"
 
 	for _, target := range []string{"/health/datastar.js", "/favicon.svg"} {
 		first := doRequest(t, s.mux, target)
@@ -88,8 +92,13 @@ func TestStaticAssets_ETagAnd304(t *testing.T) {
 			t.Fatalf("%s: ETag must be a quoted strong validator, got %q", target, etag)
 		}
 
-		if cc := first.Header().Get("Cache-Control"); !strings.Contains(cc, "max-age=") {
-			t.Errorf("%s: Cache-Control lost its max-age: %q", target, cc)
+		if cc := first.Header().Get("Cache-Control"); cc != wantCacheControl {
+			t.Errorf(
+				"%s: Cache-Control: want %q, got %q (a cached copy from a previous release must never be reused without revalidation)",
+				target,
+				wantCacheControl,
+				cc,
+			)
 		}
 
 		matching := []string{etag, "W/" + etag, `"nope", ` + etag, etag + `, "nope"`, "*"}
