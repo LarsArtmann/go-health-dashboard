@@ -329,6 +329,32 @@ are expected. What it does, verified 2026-12-06 from its config
   run without a devShell. Scripts that need the devShell's other tools (the
   browser suite's Chromium for `capture-screenshots.sh`) keep
   `nix develop -c`.
+- **BuildFlow runs in this repository, and its shell format lane rewrites
+  `**/*.sh`** — `.buildflow.yml` is gone (owner decision 2026-11-24), so the
+  default lanes apply: `shfmt -w` (tab indent), dprint's managed `.gitignore`
+  block, go-mod-update. Traced 2026-12-06 from BuildFlow's own database
+  (`~/.local/state/buildflow/buildflow.db`, `step_timings`): a run started at
+  08:01:25, seconds after an interactive `git sync`, rewrote
+  `scripts/build-css.sh` from 2-space to tab indent at 08:01:33 (three shfmt
+  rows, fingerprint shfmt 3.13.1); the 2026-12-05 `.gitignore` change that
+  dropped the `reports/` allow-list was its `buildflow --fix` regeneration.
+  Consequences: keep every script shfmt-clean (`bash scripts/check-shell.sh`,
+  pre-push gate 13 and CI Hygiene) so a buildflow run leaves nothing dirty;
+  re-includes for the buildflow-managed `.gitignore` block go OUTSIDE its
+  markers (the art-dupl baseline files at the bottom of `.gitignore`); and
+  check `git log -1 --stat` for module-file sweeps after any buildflow
+  activity (the standing go-mod-update rule further down).
+- **The embedded stylesheet has one generator and one pinned Tailwind** —
+  `nix run .#css` and `nix develop -c bash scripts/build-css.sh` must produce
+  byte-identical `assets/css/dashboard.css`. Until 2026-12-06 the devShell
+  path fell through to the host profile's `tailwindcss` (4.3.3) while the
+  flake app used nixpkgs' locked `tailwindcss_4` (4.3.5), and the two versions
+  emit differently ordered CSS for the same selectors (73,896 vs 73,926
+  bytes). The committed file had been built by the host binary, so CI's
+  "Embedded stylesheet is current" check went red on its first run
+  (`dc37c7d`). The devShell now ships the pinned binary; CI Hygiene and
+  pre-push gate 17 fail on any drift; regenerate with `nix run .#css` after
+  class-name changes and templ-components bumps.
 - **treefmt's goimports needs the flake's go, not nixpkgs'** — nixpkgs' gotools wrapper pins its build go (1.26.x) onto PATH; with go.mod's `1.27` floor, `go list` attempts a GOTOOLCHAIN download inside the NETWORK-LESS treefmt sandbox and `checks.format` fails deterministically (CI included — not a local-DNS problem, first misdiagnosed as one on 2026-09-22). Fixed by wrapping goimports with `goPkg` in `flake.nix`; any new go-invoking formatter needs the same treatment.
 - **The v0.10.1 dual-cut (2026-09-22)** — tag-commit hygiene failures + an `awk -v` regex bug in the release-draft workflow; recovered as the green-CI re-cut v0.10.1. Full story: `docs/gotchas.md`.
 - **The templ generator is pinned by go.mod's `tool` directive** — `go tool templ generate` is the ONLY sanctioned invocation, everywhere (flake apps, the health-hub FOD preBuild, CI, local shells; `pkgs.templ` was removed), so the generator version structurally cannot diverge from the module's own requirement. Upgrading templ = bump go.mod, run `go tool templ generate`, commit the output in the same change (generator-owned since ADR-0007: no fmt step, no ordering rule). History of the two misses: `docs/gotchas.md`. Third miss (2026-10-25): the system-wide PATH binary (`/run/current-system/sw/bin/templ`, NixOS config, v0.3.1020) was version-skewed against the go.mod pin (v0.3.1070) and FAILED on syntax the pinned tool supports — symptom is a bogus `source formatting error ... missing ',' in argument list` pointing at a valid line (view.templ:168); the same stale binary feeds the editor's templ LSP (persistent squiggle). A stale `// templ: version:` stamp inside `*_templ.go` is the tell that a skewered generator wrote committed output. Recovery: `nix develop -c go tool templ generate`; root fix = bump the system templ package so CLI+LSP match the pin. Belt-and-suspenders SHIPPED in-repo 2026-11-04: `scripts/check-templ-stamps.sh` (stamp==pin guard; CI Build + Hygiene jobs and pre-push gate 10 — Hygiene also lost its dead `go install templ@v0.3.1020` step) and a devShell `templ` wrapper proxying `go tool templ`, so a bare `templ generate` inside `nix develop` runs the pinned generator (ROADMAP Open Question on layering: the in-repo layer exists; the NixOS bump landed 2026-11-05 — system templ is v0.3.1114, the fingerprint-drift preflight warning that day was its signature, and `buildflow format` re-verified cached verdicts under the new identity).
