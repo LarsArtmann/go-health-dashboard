@@ -55,3 +55,15 @@ page.
 - The dark-mode checklist rule: any new status-bearing text must use the
   measured pair (`*-700` light / `*-400` dark) and add a line to
   `TestRender_ContrastSafeStatusColors` in the same change.
+
+## Addendum 2026-12-06: the figures are a v3-palette snapshot
+
+The measurements above were taken on the Tailwind v3 palette and describe
+the audit snapshot of 2026-09-10. Since v0.15.0 the page is styled by the
+embedded Tailwind v4 stylesheet, whose theme is defined in OKLCH. Contrast
+is no longer hand-copied into tests but derived from the served stylesheet
+by contrast_test.go (`TestWCAG_PaletteDerivedFromEmbeddedStylesheet`
+pins gray-900 at `#101828` against v4's documented value). All AA verdicts
+still hold in both themes (the file does not rank them; tightest when run:
+red-600 on white, 4.77:1). This ADR's decision (the tone system) is
+unchanged; only its numbers are historical.
