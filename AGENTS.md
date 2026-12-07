@@ -235,6 +235,35 @@ formatted after generation).
 
 ---
 
+## Git Workflow
+
+An auto-commit daemon (pma, `projects-management-automation.service`) watches
+`~/projects` and commits a clean tree by itself, so commits you did not make
+are expected. What it does, verified 2026-12-06 from its config
+(`/etc/projects-management-automation/service.yaml`) and its journal:
+
+- It commits only after a clean `go build ./...` and `go vet` gate
+  (`require_clean_build`, `require_clean_vet`), after a 60s debounce, under a
+  heuristic message (`chore: auto-commit N changed file(s) (heuristic)`).
+  Work that carries intent wants an intent commit from the session whenever
+  the harness allows one; a swept commit is relabeled by amending (see
+  "Daemon-race recovery recipes" under Gotchas).
+- It never pushes (`auto_push: false`). Every push on record came from this
+  clone (`git reflog show origin/master` shows `update by push`; `git sync`
+  is `town sync`).
+- Silence while the tree is dirty is a signal, not a pause: surface it in
+  the first line of the reply and stop producing more uncommitted work.
+  From 2026-12-02 until 2026-12-06 14:31 it deferred every Go repository on
+  this host because its `GOCACHE` (`~/.cache/go-build`) was a symlink into
+  the read-only Nix store (journal: `build-gate: tree does not build, commit
+  deferred`). That fix belongs to the host configuration, not to a repo.
+- A dirty diff you did not author is never folded into a commit silently:
+  read it, name it in the reply, and commit it alone or ask. The 2026-12-05
+  `.gitignore` change was a `buildflow --fix` regeneration nobody had
+  identified when it was folded in.
+
+---
+
 ## Gotchas
 
 - **GOEXPERIMENT=jsonv2 is required** — The go-sse dependency uses `encoding/json/v2`. Set `GOEXPERIMENT=jsonv2` for all Go commands. The flake.nix devShell does this automatically.
