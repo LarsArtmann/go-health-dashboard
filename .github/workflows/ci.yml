@@ -196,7 +196,7 @@ jobs:
         # cannot drift from the one the committed output was generated with.
         run: go tool templ generate ./...
 
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           # v2.14.0: the release binary builds with Go 1.27.0 and reads the
           # Go 1.27 stdlib export data (version 5) that go.mod's 1.27 floor
